@@ -20,7 +20,7 @@ async def verify(url, output):
         )
         await page.goto(url)
         await page.get_by_role("radio", name="Beginner", exact=True).check()
-        await page.get_by_role("heading", name="Explore SmolVLA", exact=True).wait_for()
+        await page.get_by_role("heading", name="Inside SmolVLA", exact=True).wait_for()
         await page.frame_locator('iframe[title*="smolvla_pipeline"]').locator("svg").wait_for()
 
         async def shot(name):
@@ -33,7 +33,6 @@ async def verify(url, output):
             await page.get_by_role("option", name=text, exact=True).click()
 
         await shot("01_initial")
-        await page.get_by_role("button", name="Open recorded 10-iteration loop", exact=True).click()
         await choose("Current exploration stage", "Current action sample xₜ")
         await page.get_by_role("button", name="Play", exact=True).click()
         await page.wait_for_timeout(12500)

@@ -23,9 +23,12 @@ streamlit run app.py
 
 Streamlit will provide its own app URL. The bundled lessons, model architecture,
 recorded instruction comparison and captured inference do not require any model
-download, lab path, SSH session, or dataset cache. In **Beginner**, use **Open recorded 10-iteration
-loop** to inspect measured feature maps. Hover or focus previews a token; click
-or Enter pins the measurement.
+download, lab path, SSH session, or dataset cache. In **Beginner**, scroll to
+**Inside SmolVLA** to inspect the bundled 10-iteration capture. Hover or focus a
+token to preview it. Click or press Enter to pin its measurement.
+**Intermediate** opens a recorded comparison immediately, and
+**Advanced → Design a test on recorded actions** can calculate a threshold
+comparison and export the evidence without launching a model job.
 
 Explicit SO100 inference, training and experiment jobs can download the pinned
 public model files into a local runtime cache on first use. Jobs retain their

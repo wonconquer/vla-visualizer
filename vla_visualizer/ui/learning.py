@@ -4,6 +4,7 @@ from dataclasses import asdict
 from hashlib import sha256
 from html import escape
 import ast
+import base64
 import json
 import uuid
 
@@ -16,6 +17,7 @@ from vla_visualizer.execution.jobs import JobConfig, TERMINAL, read_json
 from vla_visualizer.inference.comparison import compare_runs
 from vla_visualizer.inference.observations import read_observation
 from vla_visualizer.inference.replay import language_rows, load_run, state_rows
+from vla_visualizer.ui.learning_style import masthead
 from vla_visualizer.ui.presentation import present
 
 PAGES = ["Overview", "Beginner", "Intermediate", "Advanced", "Simulation", "Developer View"]
@@ -28,12 +30,14 @@ REFERENCES = {
 }
 
 
-def go(page):
+def go(page, *, focus_pipeline=False):
     st.session_state["learning_page"] = page
+    st.session_state["focus_pipeline"] = focus_pipeline
     st.session_state["edu_playing"] = False
 
 
 def navigation():
+    masthead()
     state = st.session_state
     if state.get("learning_page") not in PAGES:
         go("Overview")
@@ -71,161 +75,204 @@ def next_page(page):
     st.button("Continue to " + page, key="continue_" + page, on_click=go, args=(page,))
 
 
+@st.cache_data(show_spinner=False)
+def _lesson_capture():
+    """Read the matched cameras, starting state and predicted targets from one verified run."""
+    from vla_visualizer.ui.workflow import recorded_loop
+
+    run = recorded_loop().read()
+    capture = run["capture"]
+    provenance = capture["metadata"]["observation_provenance"]
+    return {
+        "images": {
+            camera.rsplit(".", 1)[-1]: base64.b64decode(record["png_base64"])
+            for camera, record in run["images"].items()
+        },
+        "instruction": run["manifest"]["instruction"],
+        "frame": f"SO100 · episode {provenance['episode_index']}, frame {provenance['frame_index']}",
+        "state": state_rows(capture, run["view_spec"]),
+        "actions": capture["actions"],
+    }
+
+
 def introduction():
-    st.title("Learn how a robot turns observations into actions")
-    st.write(
-        "A vision-language-action (VLA) model uses visual observations and a language instruction to predict how a robot should act. Some models also use the robot’s current state. In this lab, you will follow a pick-and-place instruction from camera images and text to a sequence of robot actions. The lab is designed for students and newcomers to robot learning."
-    )
-    st.write(
-        "Why it matters: a language-conditioned policy can connect a requested goal with visual context and robot control. Here you can inspect that connection without access to a physical robot. Start with the vocabulary, compare two wordings, then design an experiment of your own."
-    )
-    st.info(
-        "You need no robotics background. A recorded observation is a saved camera/state sample; a prediction alone does not establish that a robot completed the task."
-    )
-    simple_diagram()
-    st.markdown(
-        "**Your route:** Beginner introduces inputs and checks understanding. Intermediate controls an instruction experiment. Advanced lets you author and evaluate a variation. Developer View maps the explorer to real source and captures."
+    example = _lesson_capture()
+    with st.container(key="overview_hero"):
+        welcome, preview = st.columns([1.15, 1], gap="large", vertical_alignment="center")
+        with welcome:
+            st.title("How does a robot know what to do?")
+            st.markdown(
+                "A **vision-language-action (VLA) model** connects what a robot sees with "
+                "what you ask it to do. It predicts the movements that could carry out the goal."
+            )
+            st.write(
+                "A movement can look plausible and still miss the goal. Following a prediction "
+                "from camera pixels to joint targets lets you see what information the robot had "
+                "and what it chose to do. Students can start here without any robotics background."
+            )
+            st.button(
+                "Start the beginner lesson", type="primary", key="continue_Beginner",
+                on_click=go, args=("Beginner",),
+            )
+        with preview, st.container(key="overview_observation"):
+            camera = st.radio(
+                "Recorded camera view", ["Top", "Wrist"], horizontal=True, key="overview_camera"
+            )
+            st.image(example["images"][camera.lower()], width="stretch")
+            description = (
+                "The overhead view shows the red cube in front of the arm."
+                if camera == "Top"
+                else "The wrist view shows the gripper up close. The goal stays the same."
+            )
+            st.caption(example["frame"] + " · " + description)
+    st.subheader("Choose your learning level")
+    routes = {
+        "Beginner": ("Remember & Understand", "Identify the inputs and trace how SmolVLA uses them."),
+        "Intermediate": ("Apply & Analyze", "Compare two instructions for the same robot scene."),
+        "Advanced": ("Evaluate & Create", "Design a variation and evaluate your own prediction."),
+    }
+    with st.container(key="level_routes"):
+        for column, (page, (level, lesson)) in zip(st.columns(3), routes.items(), strict=True):
+            column.button(
+                f"**{page} →**  \n{level}  \n{lesson}", key="route_" + page,
+                width="stretch", on_click=go, args=(page,),
+            )
+    st.caption(
+        "Simulation follows the policy into a LIBERO robot scene. "
+        "Developer View connects each stage to its implementation and measurements."
     )
     model_catalog()
 
 
-def simple_diagram():
-    st.markdown(
-        """<svg role="img" aria-label="Conceptual VLA information flow: cameras, instruction and robot state enter a policy, which predicts an action chunk" viewBox="0 0 900 150" style="width:100%;max-height:180px;background:#f5f8fc;border-radius:12px">
-    <defs><marker id="simple-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#5262a4"/></marker></defs>
-    <g fill="white" stroke="#8b9bbb"><rect x="12" y="10" width="245" height="34" rx="7"/><rect x="12" y="58" width="245" height="34" rx="7"/><rect x="12" y="106" width="245" height="34" rx="7"/><rect x="365" y="40" width="185" height="70" rx="9"/><rect x="675" y="40" width="210" height="70" rx="9"/></g>
-    <g font-size="17" fill="#1d344f" font-family="Arial,sans-serif"><text x="25" y="33">Top + wrist observations</text><text x="25" y="81">Instruction: goal in words</text><text x="25" y="129">Measured robot state</text><text x="385" y="80">VLA policy</text><text x="694" y="80">Predicted action chunk</text></g>
-    <g fill="none" stroke="#5262a4" stroke-width="2" marker-end="url(#simple-arrow)"><path d="M257 27H300V60H365"/><path d="M257 75H365"/><path d="M257 123H320V95H365"/><path d="M550 75H675"/></g></svg>""",
-        unsafe_allow_html=True,
-    )
-    st.caption(
-        "Conceptual information dependencies. The branches do not claim simultaneous sensor acquisition or concurrent model calls. Open Beginner for the measured SmolVLA pipeline."
-    )
-
-
 def model_catalog():
-    st.subheader("Model architecture catalog")
-    descriptions = {
+    st.subheader("Which models can you study?")
+    models = {
         "SmolVLA": (
-            "Runnable: verified SO100 dataset inference",
-            "A compact vision-language backbone encodes images, instruction and state. A flow-matching action expert predicts continuous action chunks through iterative updates. This lab traces the installed checkpoint; its inference is synchronous even though the paper also describes asynchronous deployment.",
+            "Recorded pipeline and inference",
+            "Image, instruction and robot-state representations form a shared context. "
+            "A flow-matching action expert uses that context to refine a sequence of continuous "
+            "joint targets. You can inspect each stage of a saved SO100 run in this lab.",
+            "Images, language and state → shared context → action expert → continuous actions",
         ),
         "OpenVLA": (
-            "Architecture overview",
-            "A 7B model combines DINOv2 and SigLIP visual features with a Llama 2 backbone. The original policy represents actions as discretized tokens generated autoregressively. Its embodiment-specific outputs cannot be compared numerically with SO100 joints just by matching array dimensions.",
+            "Architecture study",
+            "The original 7B policy combines DINOv2 and SigLIP image features with a Llama 2 "
+            "language backbone. It generates discrete action tokens one at a time and decodes "
+            "them into robot controls. The executable capture in this lab uses SmolVLA.",
+            "Image and language → vision features and language backbone → action tokens → controls",
         ),
         "π₀": (
-            "Architecture overview",
-            "A pretrained vision-language model conditions a separate action expert that generates continuous actions with flow matching. The paper studies diverse robot embodiments. This architecture is available for study here; its own compatible checkpoint and verified adapter are not installed.",
+            "Architecture study",
+            "A pretrained vision-language backbone supplies context to an action expert. "
+            "The expert uses flow matching to produce a continuous action chunk. The paper "
+            "studies multiple robot embodiments. The executable capture in this lab uses SmolVLA.",
+            "Images, language and state → vision-language context → action expert → continuous actions",
         ),
     }
-    for col, (name, (status, description)) in zip(st.columns(3), descriptions.items(), strict=True):
-        with col:
-            st.markdown("### " + name)
-            st.caption(status)
-            st.write(description)
-            st.markdown("[Primary paper](" + REFERENCES[name] + ")")
-    st.caption(
-        "Only SmolVLA is registered as runnable. LIBERO is a separate SmolVLA scenario with unverified prerequisites. OpenVLA and π₀ are not executable options. Architecture descriptions are study summaries, not measured activations."
+    st.write(
+        "SmolVLA, OpenVLA and π₀ connect perception to robot control. "
+        "Compare how each represents its output."
     )
-    study = st.selectbox("Architecture to study", list(descriptions), key="study_architecture")
-    pathways = {
-        "SmolVLA": [
-            "Images + language + state",
-            "Compact VLM context",
-            "Flow-matching action expert",
-            "Continuous action chunk",
-        ],
-        "OpenVLA": [
-            "Image + language",
-            "DINOv2 / SigLIP features and Llama 2",
-            "Autoregressive action tokens",
-            "Embodiment-specific decoded action",
-        ],
-        "π₀": [
-            "Images + language + state",
-            "Pretrained VLM context",
-            "Continuous flow-matching action expert",
-            "Embodiment-specific action chunk",
-        ],
-    }
-    st.markdown("**Architecture overview · " + study + "**")
-    st.write(" → ".join(pathways[study]))
-    st.caption(
-        "Conceptual summary of representation and output choices. Selecting an architecture here does not load a model or change the executable SmolVLA checkpoint."
-    )
+    with st.container(border=True):
+        choose, detail = st.columns([1, 2], gap="large")
+        with choose:
+            study = st.selectbox("Architecture to study", list(models), key="study_architecture")
+            st.caption(models[study][0])
+        with detail:
+            st.markdown("**" + study + " architecture**")
+            st.write(models[study][1])
+            st.caption(models[study][2])
+            st.markdown("[Read the " + study + " paper](" + REFERENCES[study] + ")")
 
 
 def beginner():
-    st.header("Beginner · Remember and Understand")
+    example = _lesson_capture()
+    st.title("Read a robot observation")
+    st.caption("Beginner · Remember and Understand")
     st.write(
-        "Goal: identify what the model sees, what specifies the task, and what its output means. Inspect both recorded cameras, read the instruction and state, then answer the knowledge check."
+        "Look for the cube and the gripper. Which camera shows their relative positions? "
+        "What tells the robot where the cube should go?"
     )
-    obs = read_observation(sample_path())
-    for col, (camera, image) in zip(st.columns(2), obs.images.items(), strict=True):
-        col.image(
-            image,
-            caption=camera.split(".")[-1] + " · recorded episode 0 / frame 0",
+    st.subheader("What can the robot see?")
+    with st.container(key="beginner_cameras"):
+        top, wrist = st.columns(2)
+        top.image(
+            example["images"]["top"], caption="Top camera · locate the red cube relative to the arm.",
             width="stretch",
         )
-    st.write("Instruction: " + obs.instruction)
-    st.table(
-        pd.DataFrame(
-            [
-                {
-                    "Term": "Observation",
-                    "Meaning": "What the cameras recorded",
-                    "Example": "Top and wrist RGB views",
-                },
-                {
-                    "Term": "Instruction",
-                    "Meaning": "The requested goal",
-                    "Example": obs.instruction,
-                },
-                {
-                    "Term": "Robot state",
-                    "Meaning": "Measured joint positions, not a goal",
-                    "Example": "Six SO100 values before normalization",
-                },
-                {
-                    "Term": "Action",
-                    "Meaning": "One predicted control target",
-                    "Example": "Five joint targets and one gripper target",
-                },
-                {
-                    "Term": "Action chunk",
-                    "Meaning": "A sequence of future predicted targets",
-                    "Example": "50 actions; no simulator step occurred in this dataset run",
-                },
-            ]
+        wrist.image(
+            example["images"]["wrist"], caption="Wrist camera · inspect the area around the gripper.",
+            width="stretch",
         )
+    st.caption(example["frame"] + " · Both cameras recorded this observation.")
+    st.markdown("[Jump to the measured SmolVLA pipeline](#inside-smolvla)")
+    st.subheader("What is the goal?")
+    st.html('<p class="vla-quote">“' + escape(example["instruction"]) + '”</p>')
+    st.write(
+        "The instruction supplies a relationship that the pixels alone cannot specify: "
+        "the cube belongs in the box. The robot state supplies the arm and gripper positions "
+        "when the cameras recorded the scene."
     )
-    simple_diagram()
+    st.subheader("How does the policy choose an action?")
+    st.html("""
+        <div class="vla-path">
+          <section><h3>Encode the inputs</h3>
+            <p>A vision encoder turns each camera image into patch tokens. The tokenizer splits
+            the instruction into tokens. A separate projection encodes the measured state.</p></section>
+          <section><h3>Combine the information</h3>
+            <p>SmolVLA processes these inputs into a shared context that the action expert
+            can use throughout generation.</p></section>
+          <section><h3>Predict the action chunk</h3>
+            <p>The expert repeatedly refines an initial noise sample. The resulting chunk
+            contains a sequence of target positions for the arm and gripper.</p></section>
+        </div>
+    """)
+    with st.container(border=True):
+        actions = example["actions"]
+        st.markdown("**Inspect one target in the recorded prediction**")
+        st.write(
+            f"SmolVLA predicted {len(actions)} future actions from this one observation. "
+            "Move through the chunk and compare each target with the recorded starting position."
+        )
+        step = st.slider(
+            "Action within the predicted chunk", 1, len(actions), 1, key="beginner_action_step"
+        )
+        rows = []
+        for joint, target in zip(example["state"], actions[step - 1], strict=True):
+            rows.append({
+                "Joint": joint["joint"].replace("_", " ").title(),
+                "Measured start": round(joint["raw measured"], 2),
+                "Predicted target": round(target, 2),
+                "Unit": joint["raw unit"],
+            })
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        st.caption("The starting state stays fixed as you move through the predicted targets.")
+    st.write(
+        "This recording ends at prediction. In Simulation, a step record and updated scene "
+        "show that a command was applied. The environment’s success check answers a different "
+        "question: did the robot achieve the goal?"
+    )
     st.subheader("Check your understanding")
     goal = st.radio(
         "Which input specifies the goal?",
-        ["Instruction", "Camera image", "Robot state"],
-        index=None,
-        key="beginner_goal",
+        ["Instruction", "Camera image", "Robot state"], index=None, key="beginner_goal",
     )
     outcome = st.radio(
         "Which evidence shows that an action was applied?",
         ["Predicted action chunk", "Simulator step record and updated scene", "Token L2 norm"],
-        index=None,
-        key="beginner_outcome",
+        index=None, key="beginner_outcome",
     )
     if st.button("Check understanding", key="beginner_check"):
         if goal == "Instruction" and outcome == "Simulator step record and updated scene":
             st.success(
-                "Correct. Language specifies the goal. Applied-action records and updated simulator observations demonstrate execution; predicted targets alone do not."
+                "Correct. Language specifies the goal. A simulator step and its resulting "
+                "observation provide evidence that the command was applied."
             )
         else:
-            st.info(
-                "The instruction specifies the goal. A predicted chunk describes what the policy would command. Only an actual simulator step record and updated scene show execution. Try again using those distinctions."
-            )
-    st.write(
-        "Open a recorded loop below and follow the independent camera, language and state branches."
-    )
+            if goal != "Instruction":
+                st.info("Revisit the words beside the camera views. Which input names the goal?")
+            if outcome != "Simulator step record and updated scene":
+                st.info("Look for evidence from the environment after it receives a command.")
 
 
 def _trial_manager():
@@ -257,6 +304,9 @@ def submit_trial(key, instruction):
         return
     owner = st.session_state.setdefault("job_owner", uuid.uuid4().hex)
     job = _trial_manager().submit(cfg, owner)
+    st.session_state["prediction_for_" + job] = st.session_state.get(
+        "notebook_" + key + "_hypothesis", ""
+    )
     if prior and _trial_manager().status(prior["job_id"], owner)["state"] == "completed":
         st.session_state["displayed_trial_" + key] = prior
     st.session_state["trial_" + key] = {
@@ -282,15 +332,17 @@ def open_recorded_pair():
     return pair
 
 
-def trial_feedback(key):
+def trial_feedback(key, *, display_result=True):
     trial = st.session_state.get("trial_" + key)
     if not trial:
         return
     state = _trial_manager().status(trial["job_id"], st.session_state["job_owner"])["state"]
-    st.fragment(run_every=1.0 if state not in TERMINAL else None)(_trial_body)(key, state)
+    st.fragment(run_every=1.0 if state not in TERMINAL else None)(_trial_body)(
+        key, state, display_result
+    )
 
 
-def _trial_body(key, initial_state):
+def _trial_body(key, initial_state, display_result):
     if st.session_state.get("learning_page") == "Beginner":
         st.rerun()
     trial = st.session_state.get("trial_" + key)
@@ -326,7 +378,7 @@ def _trial_body(key, initial_state):
         if error.exists():
             st.json(present(read_json(error)))
     displayed = st.session_state.get("displayed_trial_" + key)
-    if displayed:
+    if displayed and display_result:
         directory = manager.directory(displayed["job_id"])
         pair = {
             label: load_run((directory / label / "replay.json").read_bytes()).read()
@@ -335,112 +387,138 @@ def _trial_body(key, initial_state):
         show_comparison(pair, key, displayed)
 
 
-def show_comparison(pair, key, trial=None):
-    summary = compare_runs(pair["baseline"], pair["variation"])
-    st.subheader("Measured comparison")
-    if trial:
-        st.caption("Displayed experiment run " + trial["job_id"])
-    else:
-        manifest = read_json(ROOT / "assets/education/guided/manifest.json")
-        st.caption("Original recorded experiment run " + manifest["job_id"])
-    st.success("Matched observation, checkpoint, processors, seed and measured initial noise.")
-    st.caption(
-        "Saved-result playback · " + summary["sample_identity"] + " · seed " + str(summary["seed"])
-    )
-    for col, label in zip(st.columns(2), ["baseline", "variation"], strict=True):
-        run = pair[label]
-        with col:
-            st.markdown("**" + label.title() + " instruction**")
-            st.write(run["manifest"]["instruction"])
-            st.caption("Capture " + run["manifest"]["run_id"][:12])
-            native = next(
-                r
-                for r in run["capture"]["intermediates"]["stages"]
-                if r["stage_name"] == "language_tokenization"
-            )
-            st.code(json.dumps(native["context"]["task"], ensure_ascii=False), language="json")
-            tokens = language_rows(run["capture"], reveal_padding=True)
-            st.markdown(
-                " ".join(
-                    '<span title="ID '
-                    + str(t["token_id"])
-                    + "; "
-                    + ("valid" if t["valid"] else "padding")
-                    + '" style="display:inline-block;padding:4px;margin:2px;border:1px solid #8294ac;background:'
-                    + ("#edf2ff" if t["valid"] else "#e8e8e8")
-                    + ';color:#172c46;border-radius:4px">'
-                    + escape(t["token"])
-                    + "</span>"
-                    for t in tokens
-                ),
-                unsafe_allow_html=True,
-            )
-            st.caption(
-                "Actual token strings, IDs and masks. Gray tokens are masked padding; this is not attention."
-            )
-            with st.expander("Token and embedding measurements · " + label):
-                st.dataframe(
-                    pd.DataFrame(tokens).rename(columns={"embedding L2": "Token L2 norm"}),
-                    hide_index=True,
-                )
-    st.markdown("**Shared input cameras and measured state**")
+def action_probe(pair, key):
     base = pair["baseline"]
-    import base64
-
-    for col, (camera, image) in zip(st.columns(2), base["images"].items(), strict=True):
-        col.image(
-            base64.b64decode(image["png_base64"]),
-            caption=camera.split(".")[-1] + " · same recorded pixels in both runs",
-            width="stretch",
-        )
-    with st.expander("Raw and normalized robot state"):
-        st.dataframe(state_rows(base["capture"], base["view_spec"]), hide_index=True)
-    st.dataframe(summary["differences_by_dimension"], hide_index=True)
     names = base["view_spec"]["joint_names"]
-    joint = st.selectbox("Joint action dimension", names[:5], key="comparison_joint_" + key)
-    index = names.index(joint)
-    left, right = st.columns(2)
-    for col, dimension, unit in [
-        (left, index, "Calibrated degrees"),
-        (right, 5, "Calibrated gripper percent"),
-    ]:
-        with col:
-            st.write(names[dimension])
-            df = pd.DataFrame(
-                {
-                    label: [row[dimension] for row in pair[label]["capture"]["actions"]]
-                    for label in ["baseline", "variation"]
-                }
-            )
-            st.line_chart(df, x_label="Action index within final chunk", y_label=unit)
-    st.caption(
-        "Both curves share the axes within each panel. Joint degrees and gripper percentages have separate axes. Difference in gripper position is measured in percentage points."
+    stages = len(base["capture"]["actions"])
+    left, right = st.columns([1, 2])
+    joint = left.selectbox("Action dimension", names, key="comparison_joint_" + key)
+    step = right.slider("Predicted action step", 1, stages, key="comparison_step_" + key)
+    dimension = names.index(joint)
+    gripper = dimension == 5
+    unit = "%" if gripper else "°"
+    difference_unit = " pp" if gripper else "°"
+    curves = pd.DataFrame(
+        {
+            label.title(): [row[dimension] for row in run["capture"]["actions"]]
+            for label, run in pair.items()
+        },
+        index=pd.RangeIndex(1, stages + 1, name="Step"),
     )
-    st.info(
-        "Outcome: not evaluated. Simulator control steps: 0. These predictions did not move the recorded scene. Small or zero differences are valid observations and do not prove success or improvement."
-    )
-
-    def inspect_variation():
-        st.session_state["education_run"] = load_run(json.dumps(pair["variation"]))
-        go("Beginner")
-
-    st.button(
-        "Inspect this variation in the explorer",
-        key="inspect_variation_" + key,
-        on_click=inspect_variation,
-    )
-    notes = {
-        name: st.session_state.get("notebook_" + key + "_" + name, "")
-        for name in ["hypothesis", "claim", "evidence", "limitation"]
+    baseline, variation = (float(curves.at[step, label]) for label in ("Baseline", "Variation"))
+    delta = variation - baseline
+    series = curves.reset_index().melt(id_vars="Step", var_name="Instruction", value_name="Target")
+    x = {
+        "field": "Step",
+        "type": "quantitative",
+        "title": "Predicted action step",
+        "scale": {"domain": [1, stages], "nice": False},
     }
+    y = {
+        "field": "Target",
+        "type": "quantitative",
+        "title": "Gripper target (%)" if gripper else "Joint target (degrees)",
+        "scale": {"zero": False},
+    }
+    color = {
+        "field": "Instruction",
+        "type": "nominal",
+        "scale": {"domain": ["Baseline", "Variation"], "range": ["#007872", "#9c4926"]},
+    }
+    st.vega_lite_chart(
+        series,
+        {
+            "height": 220,
+            "layer": [
+                {
+                    "mark": "line",
+                    "encoding": {
+                        "x": x,
+                        "y": y,
+                        "color": color,
+                        "strokeDash": {"field": "Instruction", "type": "nominal", "legend": None},
+                    },
+                },
+                {
+                    "data": {"values": [{"Step": step}]},
+                    "mark": {"type": "rule", "color": "#61758a", "strokeDash": [3, 4]},
+                    "encoding": {"x": x},
+                },
+                {
+                    "transform": [{"filter": {"field": "Step", "equal": step}}],
+                    "mark": {"type": "point", "filled": True, "size": 85},
+                    "encoding": {
+                        "x": x,
+                        "y": y,
+                        "color": color,
+                        "tooltip": [
+                            {"field": "Instruction", "type": "nominal"},
+                            {"field": "Step", "type": "quantitative"},
+                            {"field": "Target", "type": "quantitative", "format": ".3f"},
+                        ],
+                    },
+                },
+            ],
+        },
+        use_container_width=True,
+    )
+    for panel, label, value in zip(
+        st.columns(3),
+        ["Baseline", "Variation", "Variation − baseline"],
+        [f"{baseline:.3f}{unit}", f"{variation:.3f}{unit}", f"{delta:+.3f}{difference_unit}"],
+        strict=True,
+    ):
+        panel.metric(label, value)
+    st.caption(
+        f"The vertical line marks step {step} of {stages}. Each point is a predicted "
+        + (
+            "gripper position. The difference is in percentage points."
+            if gripper
+            else "joint position in calibrated degrees."
+        )
+    )
+    return {
+        "step": step,
+        "dimension": joint,
+        "baseline": baseline,
+        "variation": variation,
+        "variation_minus_baseline": delta,
+        "unit": "percent" if gripper else "degrees",
+        "difference_unit": "percentage points" if gripper else "degrees",
+    }
+
+
+def comparison_notebook(pair, key, trial, job, summary, point):
+    # A different completed experiment has its own conclusion and submitted hypothesis.
+    fields = ("claim", "evidence", "limitation")
+    notes = {"hypothesis": st.session_state.get("prediction_for_" + job, "")}
+    if not trial:
+        notes["hypothesis"] = st.session_state.get("notebook_intermediate_hypothesis", "")
+    if key == "advanced":
+        saved = st.session_state.setdefault("conclusions_by_run", {})
+        if st.session_state.get("conclusion_run") != job:
+            for field in fields:
+                st.session_state["notebook_advanced_" + field] = saved.get(job, {}).get(field, "")
+            st.session_state["conclusion_run"] = job
+        st.subheader("Evaluate your prediction")
+        if notes["hypothesis"]:
+            st.write("Your submitted prediction", notes["hypothesis"])
+        else:
+            st.caption("No prediction was saved in this session for this run.")
+        notebook("What claim can you make about this observation?", key + "_claim")
+        notebook("Which token, joint and action step support that claim?", key + "_evidence")
+        notebook("What would you need to observe to evaluate task success?", key + "_limitation")
+        saved[job] = {field: st.session_state["notebook_advanced_" + field] for field in fields}
+        notes.update(saved[job])
     export = {
         "schema_version": 1,
         "configuration": trial["config"]
         if trial
         else {"source": "verified recorded matched experiment"},
-        "job_id": trial["job_id"] if trial else None,
+        "job_id": job,
         "result_references": {label: r["manifest"]["run_id"] for label, r in pair.items()},
         "comparison": summary,
+        "selected_measurement": point,
         "interpretation": notes,
     }
     st.session_state["notebook_export_" + key] = export
@@ -453,121 +531,231 @@ def show_comparison(pair, key, trial=None):
     )
 
 
+def comparison_inputs(pair, key):
+    for label, run in pair.items():
+        tokens = language_rows(run["capture"])
+        st.html(
+            '<p style="margin:0 0 .35rem"><strong>'
+            + label.title()
+            + " instruction</strong><br>"
+            + escape(run["manifest"]["instruction"])
+            + f"<br><small>{len(tokens)} unmasked tokens</small></p>"
+        )
+    with st.expander("Compare tokens and embedding norms"):
+        for label, run in pair.items():
+            tokens = language_rows(run["capture"])
+            st.markdown("**" + label.title() + " tokens**")
+            st.markdown(
+                " ".join(
+                    '<code title="Token ID '
+                    + str(t["token_id"])
+                    + '">'
+                    + escape(t["token"])
+                    + "</code>"
+                    for t in tokens
+                ),
+                unsafe_allow_html=True,
+            )
+            native = next(
+                r
+                for r in run["capture"]["intermediates"]["stages"]
+                if r["stage_name"] == "language_tokenization"
+            )
+            st.code(json.dumps(native["context"]["task"], ensure_ascii=False), language="json")
+            st.dataframe(
+                pd.DataFrame(language_rows(run["capture"], reveal_padding=True)).rename(
+                    columns={"embedding L2": "Token L2 norm"}
+                ),
+                hide_index=True,
+            )
+    if key != "advanced":
+        with st.expander("Record your prediction"):
+            notebook(
+                "Which part of the predicted movement might change?", "intermediate_hypothesis"
+            )
+
+
+def show_comparison(pair, key, trial=None):
+    summary = compare_runs(pair["baseline"], pair["variation"])
+    if trial:
+        job = trial["job_id"]
+        st.subheader("Your measured comparison")
+        st.caption("Displayed experiment run " + job)
+    else:
+        job = read_json(ROOT / "assets/education/guided/manifest.json")["job_id"]
+        st.subheader("Explore a recorded comparison")
+        st.caption("Two saved CPU inference runs · SO100 · episode 0, frame 0")
+    inputs, evidence = st.columns([1, 2], gap="medium")
+    with inputs:
+        comparison_inputs(pair, key)
+    with evidence:
+        point = action_probe(pair, key)
+    with st.expander("Check the shared inputs and all six action dimensions"):
+        import base64
+
+        base = pair["baseline"]
+        st.write(
+            "Matched camera pixels, robot state, checkpoint, processors, seed and initial noise."
+        )
+        for panel, (camera, image) in zip(st.columns(2), base["images"].items(), strict=True):
+            panel.image(
+                base64.b64decode(image["png_base64"]),
+                caption=camera.split(".")[-1] + " · shared recorded input",
+                width="stretch",
+            )
+        st.dataframe(state_rows(base["capture"], base["view_spec"]), hide_index=True)
+        st.dataframe(summary["differences_by_dimension"], hide_index=True)
+        st.caption(
+            f"Experiment {job} · {summary['sample_identity']} · seed {summary['seed']} · "
+            f"checkpoint {summary['checkpoint']} @ {summary['revision']}"
+        )
+        for label, run in pair.items():
+            st.caption(label.title() + " capture " + run["manifest"]["run_id"])
+    st.caption(
+        "These targets are predictions for one saved observation. The worker applied zero simulator "
+        "steps. Evaluating task success requires a rollout and its outcome."
+    )
+
+    def inspect_variation():
+        st.session_state["education_run"] = load_run(json.dumps(pair["variation"]))
+        go("Beginner", focus_pipeline=True)
+
+    st.button(
+        "Inspect this variation in the explorer",
+        key="inspect_variation_" + key,
+        on_click=inspect_variation,
+    )
+    comparison_notebook(pair, key, trial, job, summary, point)
+
+
 def activity(advanced=False):
     key = "advanced" if advanced else "intermediate"
     st.header("Advanced · Evaluate and Create" if advanced else "Intermediate · Apply and Analyze")
     st.write(
-        "Design a wording experiment on a fixed SO100 pick-and-place observation."
+        "Design a wording change, run the same policy twice and use the measured differences "
+        "to evaluate your hypothesis."
         if advanced
-        else "Predict how changing the wording might affect tokens and actions, then test it on a fixed observation."
+        else "How much does rewording a command change what the same robot would do?"
     )
-    st.write(
-        "Held constant: immutable SO100 checkpoint, episode 0/frame 0, both camera images, measured state, native processing, CPU seed 0 and initial inference noise. Baseline: "
-        + CANONICAL_INSTRUCTION
-    )
-    with st.expander("Prepared observation and fixed controls", expanded=True):
-        observation = read_observation(sample_path())
-        for panel, (camera, image) in zip(st.columns(2), observation.images.items(), strict=True):
-            panel.image(
-                image,
-                caption=camera.split(".")[-1] + " · recorded episode 0 / frame 0",
-                width="stretch",
+    if advanced:
+        st.markdown("**Baseline instruction**")
+        st.write(CANONICAL_INSTRUCTION)
+        with st.expander("Inspect the fixed observation and controls"):
+            observation = read_observation(sample_path())
+            for panel, (camera, image) in zip(
+                st.columns(2), observation.images.items(), strict=True
+            ):
+                panel.image(image, caption=camera.split(".")[-1], width="stretch")
+            st.write("Measured state", list(observation.state))
+            st.caption(
+                "Both predictions use the same SO100 checkpoint, recorded episode 0 / frame 0, "
+                "camera pixels, preprocessing, robot state, CPU seed 0 and initial noise."
             )
-        st.caption(
-            "Both cameras, timestamp 0, task index 0 and the six measured state values belong to this same sample."
-        )
-        st.write("Measured state:", list(observation.state))
-    notebook(
-        "Your hypothesis" if advanced else "Before running: what do you predict will change?",
-        key + "_hypothesis",
-    )
-    instruction = (
-        notebook(
-            "Author a pick-and-place instruction variation",
-            key + "_instruction",
+        instruction = notebook(
+            "Write your variation",
+            "advanced_instruction",
             "Carefully pick up the cube and place it inside the box.",
             False,
         )
-        if advanced
-        else GUIDED_INSTRUCTION
-    )
-    st.write("Variation to submit: " + instruction)
-    st.caption(
-        "Authoring changes the text input only. The supported setting remains SO100 recorded pick-and-place; task capability for new wording is not established. Use one line, 1–256 characters, without outer whitespace."
-    )
-    if st.button(
-        "Run authored experiment" if advanced else "Run guided comparison", key="run_" + key
-    ):
+        notebook(
+            "What will change, and what evidence would support your prediction?",
+            "advanced_hypothesis",
+        )
+        st.caption(
+            "Use one line of 1–256 characters. The policy was trained for SO100 pick-and-place."
+        )
+    else:
+        instruction = GUIDED_INSTRUCTION
+        evidence = st.container()
+    if advanced:
+        run_button = st.button("Run authored experiment", key="run_advanced")
+    else:
+        with st.expander("Repeat the recorded experiment with a new worker"):
+            run_button = st.button("Run guided comparison", key="run_intermediate")
+            if st.button("Open verified recorded comparison", key="open_guided_recording"):
+                st.session_state["intermediate_evidence_source"] = "Course recording"
+    if run_button:
         try:
             submit_trial(key, instruction)
+            if not advanced:
+                st.session_state["intermediate_evidence_source"] = "My experiment"
         except (ValueError, RuntimeError, PermissionError) as exc:
             st.error(present(str(exc)))
-    if advanced:
-        with st.expander("Record your conclusion"):
-            notebook("Your claim", key + "_claim")
-            notebook("Evidence from tokens and action differences", key + "_evidence")
-            notebook("A limitation of your conclusion", key + "_limitation")
+
     owner = st.session_state.setdefault("job_owner", uuid.uuid4().hex)
-    completed = _trial_manager().completed(owner, "experiment")
+    manager = _trial_manager()
     choices = []
-    for row in completed:
-        cfg = read_json(_trial_manager().directory(row["run_id"]) / "config.json")
+    for row in manager.completed(owner, "experiment"):
+        cfg = read_json(manager.directory(row["run_id"]) / "config.json")
         if advanced or cfg.get("comparison_instruction") == GUIDED_INSTRUCTION:
             choices.append(row["run_id"])
     if choices:
-        select_key = "reopen_trial_" + key
-        if st.session_state.get(select_key) not in choices:
-            st.session_state[select_key] = choices[0]
-        selected = st.selectbox(
-            "Completed matched experiments",
-            choices,
-            format_func=lambda value: "Experiment " + value[:12],
-            key=select_key,
-        )
-        if st.button("Open completed experiment", key="reopen_trial_button_" + key):
-            cfg = read_json(_trial_manager().directory(selected) / "config.json")
-            cfg = {name: cfg[name] for name in JobConfig.__dataclass_fields__ if name in cfg}
-            st.session_state["trial_" + key] = {
-                "job_id": selected,
-                "config": cfg,
-                "fingerprint": sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest(),
-            }
+        with st.expander("Reopen a completed experiment"):
+            select_key = "reopen_trial_" + key
+            if st.session_state.get(select_key) not in choices:
+                st.session_state[select_key] = choices[0]
+            selected = st.selectbox(
+                "Completed matched experiments",
+                choices,
+                format_func=lambda value: "Experiment " + value[:12],
+                key=select_key,
+            )
+            if st.button("Open completed experiment", key="reopen_trial_button_" + key):
+                cfg = read_json(manager.directory(selected) / "config.json")
+                cfg = {name: cfg[name] for name in JobConfig.__dataclass_fields__ if name in cfg}
+                st.session_state["trial_" + key] = {
+                    "job_id": selected,
+                    "config": cfg,
+                    "fingerprint": sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest(),
+                }
+                if not advanced:
+                    st.session_state["intermediate_evidence_source"] = "My experiment"
+
     trial = st.session_state.get("trial_" + key)
     if trial and trial["config"]["comparison_instruction"] != instruction:
-        st.warning(
-            "Editing the draft leaves submitted runs unchanged. Run the new draft explicitly."
+        st.caption(
+            "This draft differs from the submitted instruction. Run it to collect a new result."
         )
-    trial_feedback(key)
-    if not advanced:
-        if st.button("Open verified recorded comparison", key="open_guided_recording"):
+    if advanced:
+        trial_feedback(key)
+        return
+    with evidence:
+        source = "Course recording"
+        if trial:
+            source = st.radio(
+                "Evidence to inspect",
+                ["Course recording", "My experiment"],
+                horizontal=True,
+                key="intermediate_evidence_source",
+            )
+        trial_feedback(key, display_result=source == "My experiment")
+        if source == "Course recording":
             try:
-                st.session_state["guided_recording_open"] = True
-                open_recorded_pair()
-            except ValueError as exc:
-                st.session_state["guided_recording_open"] = False
-                st.info(str(exc))
-        if st.session_state.get("guided_recording_open"):
-            show_comparison(open_recorded_pair(), "recorded_guided")
-        answer = st.radio(
-            "What can this comparison establish?",
-            [
-                "How predictions change under matched inputs",
-                "That the cube reached the box",
-                "That this wording improves all tasks",
-            ],
-            index=None,
-            key="interpretation_answer",
-        )
-        if st.button("Check interpretation", key="interpretation_check"):
-            if answer == "How predictions change under matched inputs":
-                st.success(
-                    "Correct. Small, large or zero measured differences describe this prediction pair. Task success needs actual environment execution and a success signal."
-                )
-            else:
-                st.info(
-                    "The valid claim concerns predicted actions on this recorded input. There is no simulator outcome here, and one sample cannot establish general performance."
-                )
-        next_page("Advanced")
+                show_comparison(open_recorded_pair(), "recorded_guided")
+            except (ValueError, OSError) as exc:
+                st.warning("The recorded comparison could not be opened. " + present(str(exc)))
+    answer = st.radio(
+        "What can this comparison establish?",
+        [
+            "How predictions change under matched inputs",
+            "That the cube reached the box",
+            "That this wording improves all tasks",
+        ],
+        index=None,
+        key="interpretation_answer",
+    )
+    if st.button("Check interpretation", key="interpretation_check"):
+        if answer == "How predictions change under matched inputs":
+            st.success(
+                "Correct. The difference describes these two predictions. Testing whether a "
+                "command moves the cube into the box requires environment steps and a success signal."
+            )
+        else:
+            st.info(
+                "Look at what was measured. The curves contain target positions for a single "
+                "observation. What additional evidence would show that the cube reached the box?"
+            )
+    next_page("Advanced")
 
 
 SOURCES = {
@@ -594,12 +782,22 @@ SOURCES = {
 
 
 def source_excerpt(relative, function):
-    path = ROOT / "vla_visualizer" / relative
-    content = path.read_text()
+    return _function_lines((ROOT / "vla_visualizer" / relative).read_text(), function)
+
+
+def _function_lines(content, function, class_name=None):
+    tree = ast.parse(content)
+    if class_name:
+        tree = next(
+            (n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == class_name),
+            None,
+        )
+        if tree is None:
+            raise ValueError(f"Class not found: {class_name}")
     node = next(
         (
             n
-            for n in ast.walk(ast.parse(content))
+            for n in ast.walk(tree)
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == function
         ),
         None,
@@ -616,18 +814,10 @@ def source_excerpt(relative, function):
 def developer():
     from vla_visualizer.ui.education_views import STAGES, pipeline_visuals
 
-    st.header("Developer View · Source and evidence")
-    build_files = sorted(
-        p
-        for p in (ROOT / "vla_visualizer").rglob("*")
-        if p.is_file() and p.suffix in {".py", ".html", ".css", ".js", ".json"}
-    )
-    digest = sha256(
-        b"".join(p.relative_to(ROOT).as_posix().encode() + p.read_bytes() for p in build_files)
-    ).hexdigest()
-    st.code("Source build SHA256: " + digest, language=None)
-    st.caption(
-        "Git commit unavailable in this checkout. This build digest covers application source and component files; code below is read-only."
+    st.title("From a diagram stage to its code")
+    st.write(
+        "Choose a stage to see where this application measures it. Open a recording in Beginner "
+        "to match the code to a specific tensor or action."
     )
     current = st.session_state.get("edu_stage")
     if st.session_state.get("developer_stage") not in STAGES and current in STAGES:
@@ -649,21 +839,6 @@ def developer():
         on_change=select_source_stage,
     )
     relative, function, key = SOURCES[stage]
-    st.write("Repository source: vla_visualizer/" + relative + " · " + function)
-    st.code(source_excerpt(relative, function), language="python")
-    with st.expander("Installed policy execution boundary"):
-        import inspect
-        from lerobot.policies.smolvla.modeling_smolvla import VLAFlowMatching
-
-        method = (
-            "denoise_step"
-            if stage in {"action_state", "time_embedding", "conditioning", "expert", "velocity"}
-            else "sample_actions"
-            if stage in {"initial_noise", "solver_update", "loop_next", "actions"}
-            else "embed_prefix"
-        )
-        st.write("LeRobot 0.6.1 · VLAFlowMatching." + method)
-        st.code(inspect.getsource(getattr(VLAFlowMatching, method)), language="python")
     run = st.session_state.get("education_run")
     if run:
         data = run.read()
@@ -693,6 +868,30 @@ def developer():
         st.info(
             "Open a captured run in the explorer to connect a source boundary to its actual record and shape."
         )
+    st.button(
+        "Return to the Beginner explorer", key="developer_to_explorer", on_click=go,
+        args=("Beginner",), kwargs={"focus_pipeline": True},
+    )
+    st.subheader("Application source")
+    st.caption("vla_visualizer/" + relative + " · " + function)
+    st.code(source_excerpt(relative, function), language="python")
+    if st.toggle("Read the installed SmolVLA policy source", key="developer_show_policy"):
+        from importlib.metadata import PackageNotFoundError, distribution
+
+        method = "embed_prefix"
+        if stage in {"action_state", "time_embedding", "conditioning", "expert", "velocity"}:
+            method = "denoise_step"
+        elif stage in {"initial_noise", "solver_update", "loop_next", "actions"}:
+            method = "sample_actions"
+        try:
+            package = distribution("lerobot")
+            path = package.locate_file("lerobot/policies/smolvla/modeling_smolvla.py")
+            excerpt = _function_lines(path.read_text(), method, class_name="VLAFlowMatching")
+        except (PackageNotFoundError, OSError, ValueError, SyntaxError):
+            st.info("The SmolVLA policy source is unavailable in this installation.")
+        else:
+            st.caption(f"LeRobot {package.version} · VLAFlowMatching.{method}")
+            st.code(excerpt, language="python")
     with st.expander("Capture replay and actual simulator handoff source"):
         for relative, function in [
             ("inference/replay.py", "make_run"),
@@ -704,3 +903,12 @@ def developer():
     st.caption(
         "Simulator source is implemented, but source alone is not rollout evidence. The Simulation mode reports actual prerequisites and available records."
     )
+    with st.expander("Source build identity"):
+        build_files = sorted(
+            p for p in (ROOT / "vla_visualizer").rglob("*")
+            if p.is_file() and p.suffix in {".py", ".html", ".css", ".js", ".json"}
+        )
+        digest = sha256(
+            b"".join(p.relative_to(ROOT).as_posix().encode() + p.read_bytes() for p in build_files)
+        ).hexdigest()
+        st.code("Source build SHA256: " + digest, language=None)

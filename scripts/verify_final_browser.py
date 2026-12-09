@@ -55,13 +55,11 @@ async def verify(args):
             ).first.wait_for(timeout=240000)
 
         await page.get_by_role(
-            "heading", name="Learn how a robot turns observations into actions"
+            "heading", name="How does a robot know what to do?", exact=True
         ).wait_for()
         await screenshot("01_start_here")
         await navigate("Beginner")
-        await page.get_by_text(
-            "Beginner lesson · observations, instructions, and actions", exact=True
-        ).click()
+        await page.get_by_role("heading", name="Read a robot observation", exact=True).wait_for()
         await page.get_by_role("radio", name="Instruction", exact=True).check()
         await page.get_by_role(
             "radio", name="Simulator step record and updated scene", exact=True
@@ -70,38 +68,38 @@ async def verify(args):
         await page.get_by_text("Correct. Language specifies the goal.", exact=False).wait_for()
         await screenshot("02_beginner")
         await navigate("Intermediate")
-        await page.get_by_role(
-            "button", name="Open verified recorded comparison", exact=True
-        ).click()
-        await page.get_by_text(
-            "Matched observation, checkpoint, processors, seed and measured initial noise.",
-            exact=True,
-        ).first.wait_for()
+        await page.get_by_role("heading", name="Explore a recorded comparison", exact=True).wait_for()
+        await page.get_by_role("slider", name="Predicted action step", exact=True).wait_for()
         await screenshot("03_guided_recording")
         if args.execute:
+            await page.get_by_text("Repeat the recorded experiment with a new worker", exact=True).click()
             await page.get_by_role("button", name="Run guided comparison", exact=True).click()
             await completed("Matched experiment")
             await screenshot("04_guided_live_result")
         await navigate("Advanced")
-        await page.get_by_role("textbox", name="Your hypothesis", exact=True).fill(
+        await page.get_by_role(
+            "textbox", name="What will change, and what evidence would support your prediction?", exact=True
+        ).fill(
             "The authored wording may change language tokens and predicted targets."
         )
         await page.get_by_role(
-            "textbox", name="Author a pick-and-place instruction variation", exact=True
+            "textbox", name="Write your variation", exact=True
         ).fill("Lift the cube carefully and place it inside the box.")
         if args.execute:
             await page.get_by_role("button", name="Run authored experiment", exact=True).click()
             await completed("Matched experiment")
-            await page.get_by_text("Record your conclusion", exact=True).click()
-            await page.get_by_role("textbox", name="Your claim", exact=True).fill(
-                "This claim concerns only measured prediction differences."
-            )
+            await page.get_by_role("heading", name="Evaluate your prediction", exact=True).wait_for()
             await page.get_by_role(
-                "textbox", name="Evidence from tokens and action differences", exact=True
+                "textbox", name="What claim can you make about this observation?", exact=True
+            ).fill("This claim concerns only measured prediction differences.")
+            await page.get_by_role(
+                "textbox", name="Which token, joint and action step support that claim?", exact=True
             ).fill("Compare the recorded tokens and dimension-specific curves.")
-            await page.get_by_role(
-                "textbox", name="A limitation of your conclusion", exact=True
-            ).fill("No environment task success was measured.")
+            limitation = page.get_by_role(
+                "textbox", name="What would you need to observe to evaluate task success?", exact=True
+            )
+            await limitation.fill("No environment task success was measured.")
+            await limitation.press("Tab")
             async with page.expect_download() as download_info:
                 await page.get_by_role(
                     "button", name="Download experiment notebook", exact=True
@@ -109,9 +107,22 @@ async def verify(args):
             download = await download_info.value
             await download.save_as(str(args.output / "authored_notebook.json"))
         await screenshot("05_advanced")
-        await navigate("Beginner")
         before = jobs()
-        await page.get_by_role("button", name="Open recorded 10-iteration loop", exact=True).click()
+        await page.get_by_role("radio", name="Design a test on recorded actions", exact=True).check()
+        await page.get_by_role("heading", name="Design a test for a wording change", exact=True).wait_for()
+        await select("Action output", "Gripper")
+        await page.get_by_text("1.025 percentage points", exact=False).wait_for()
+        async with page.expect_download() as investigation_info:
+            await page.get_by_role("button", name="Download this investigation", exact=True).click()
+        investigation = await investigation_info.value
+        notebook_path = args.output / "recorded_investigation.json"
+        await investigation.save_as(str(notebook_path))
+        notebook = json.loads(notebook_path.read_text())
+        assert notebook["criterion"]["dimension"] == "gripper"
+        assert notebook["simulator_control_steps"] == 0 and notebook["task_success"] is None
+        assert jobs() == before, "The recorded investigation submitted a job"
+        await screenshot("05_recorded_investigation")
+        await navigate("Beginner")
         frame = page.frame_locator('iframe[title*="smolvla_pipeline"]')
         glyph = frame.locator('.glyph[data-key="vision_top"]').first
         preview = frame.locator("#hover-preview")

@@ -105,15 +105,22 @@ def test_fresh_learning_route_feedback_persistence_and_no_workers(monkeypatch):
         == "A wording change may change the chunk."
     )
     assert app.text_input(key="_notebook_advanced_instruction").value.startswith("Lift the cube")
+    app.button(key="advanced_open_training").click().run()
+    assert app.radio(key="_experiment_track").value == "Training and checkpoints"
     app.radio(key="_learning_page").set_value("Beginner").run()
-    app.button(key="saved_full_loop").click().run()
-    app.radio(key="_learning_page").set_value("Developer View").run()
+    assert app.session_state["education_run"].read()["capture"]["intermediates"]["extended_capture"]
+    app.selectbox(key="_edu_stage").select("wrist_connector").run()
+    app.button(key="open_stage_code").click().run()
+    assert app.selectbox(key="developer_stage").value == "wrist_connector"
     for stage in SOURCES:
         app.selectbox(key="developer_stage").select(stage).run()
         assert not app.exception, stage
     for item in [*app.code, *app.json, *app.warning, *app.caption]:
         value = str(item.value)
         assert "/data/kohanasol" not in value and "/data/wonheekoh" not in value
+    app.button(key="developer_to_explorer").click().run()
+    assert app.selectbox(key="_edu_stage").value == "actions"
+    assert app.button(key="return_to_lesson")
 
 
 def test_all_source_excerpts_exist():

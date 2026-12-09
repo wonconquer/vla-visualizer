@@ -4,11 +4,13 @@ An interactive lab for following recorded images, instructions, and robot state
 through SmolVLA, from token representations to a 50-action chunk. Lessons include
 a real captured inference loop and a matched instruction comparison.
 
-**Overview** introduces the model. **Beginner** combines the foundations lesson
-with the measured architecture explorer. **Intermediate** compares two recorded
-instructions. **Advanced** supports authored experiments, training, and checkpoint
-evaluation. **Simulation** shows LIBERO readiness and execution. **Developer View**
-contains diagnostics and source references.
+**Overview** introduces the model with recorded top and wrist camera views.
+**Beginner** explains the inputs and opens the measured SmolVLA pipeline.
+**Intermediate** compares two recorded instructions and lets you inspect individual
+action targets. **Advanced** supports authored experiments, a threshold-based
+investigation of recorded predictions, training, and checkpoint evaluation.
+**Simulation** shows LIBERO readiness and execution. **Developer View** connects
+pipeline stages to source excerpts and contains worker diagnostics.
 
 ## Streamlit Community Cloud
 
@@ -37,8 +39,9 @@ Do not overwrite an existing environment. Fresh installation in the restricted t
 has not been revalidated. The existing pinned environment can run on CPU; no Docker or GPU is
 required for saved playback. Open the URL printed by Streamlit.
 
-Choose **Open recorded 10-iteration loop** to view real saved evidence without downloading
-weights. Hover/focus shows a compact preview, while click/Enter pins the representation.
+Open **Beginner → Inside SmolVLA** to inspect the bundled 10-iteration capture
+without downloading weights. Hover or focus a token to preview it. Click or press
+Enter to pin its representation.
 **Information flow** is different from **Recorded invocation order**; animation speed is educational.
 
 ## Prepare actual inference
@@ -83,4 +86,4 @@ No artifact is automatically deleted or relocated.
 
 Actual model and browser checks are opt-in. Read the launch guide for exact commands and evidence
 scopes. Simulator integration is not considered complete until a genuine closed-loop run and
-rendered video are produced. No public deployment or cloud resource creation occurred.
+rendered video are produced on the target environment.

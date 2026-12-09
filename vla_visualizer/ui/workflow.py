@@ -61,6 +61,11 @@ def saved_capture():
     )
 
 
+@st.cache_data
+def recorded_loop():
+    return load_run((ROOT / "assets/education/full_loop_replay.json").read_bytes())
+
+
 def read_training(directory):
     return {
         "config": read_json(directory / "config.json")
@@ -677,7 +682,7 @@ def render_explorer(kind, owner):
             disabled=not full.exists(),
             width="stretch",
         ):
-            st.session_state["education_run"] = load_run(full.read_bytes())
+            st.session_state["education_run"] = recorded_loop()
         st.caption(
             "SO100 dataset inference. The selected sentence reaches the tokenizer and model. Task success for sentence variations is not verified."
         )
@@ -863,7 +868,7 @@ def worker_settings(owner):
                 st.session_state["education_run"] = load_run(imported.getvalue())
                 from vla_visualizer.ui.learning import go
 
-                go("Beginner")
+                go("Beginner", focus_pipeline=True)
                 st.rerun()
             except ValueError as exc:
                 st.error(present(str(exc)))
@@ -920,48 +925,73 @@ def main():
     from vla_visualizer.ui.simulation_page import render_simulation
 
     st.set_page_config(page_title="VLA Model Explorer and Visualizer", page_icon="◈", layout="wide")
-    st.markdown(
-        """<style>
-        .block-container{max-width:1440px;padding-top:3.4rem}
-        h1{letter-spacing:-.035em}
-        [data-testid="stMetric"]{background:#edf5f6;padding:.75rem;border-radius:.6rem}
-        [data-testid="stVerticalBlockBorderWrapper"]{border-color:#d6e1e8}
-        .st-key-_learning_page [role="radiogroup"]{gap:.4rem 1.15rem}
-        .st-key-_learning_page label{padding:.32rem .45rem}
-        </style>""",
-        unsafe_allow_html=True,
-    )
-    st.caption("ECE525 · VLA Model Explorer")
     owner = st.session_state.setdefault("job_owner", uuid.uuid4().hex)
     page = learning.navigation()
     if page == "Overview":
-        with st.container(border=True):
-            learning.introduction()
-        learning.next_page("Beginner")
+        learning.introduction()
     elif page == "Beginner":
-        with st.expander("Beginner lesson · observations, instructions, and actions"):
+        if st.session_state.get("focus_pipeline"):
+            st.button(
+                "Read the guided Beginner lesson", key="return_to_lesson",
+                on_click=learning.go, args=("Beginner",),
+            )
+        else:
             learning.beginner()
-        st.title("Explore SmolVLA")
-        st.caption("Trace what the model sees and how it predicts actions.")
+            st.divider()
+        st.header("Inside SmolVLA", anchor="inside-smolvla")
+        st.write(
+            "Follow a recorded prediction through the network. Choose a stage in the diagram "
+            "to inspect its inputs, recorded features and outputs."
+        )
+        if "education_run" not in st.session_state:
+            st.session_state["education_run"] = recorded_loop()
         render_explorer("baseline", owner)
+
+        def open_stage_code():
+            stage = st.session_state.get("edu_stage")
+            if stage in STAGES:
+                st.session_state["developer_stage"] = stage
+            learning.go("Developer View")
+
+        st.button("Inspect this stage’s code", on_click=open_stage_code, key="open_stage_code")
         learning.next_page("Intermediate")
     elif page == "Intermediate":
-        with st.container(border=True):
-            learning.activity()
+        learning.activity()
     elif page == "Advanced":
         consume_completed(owner)
+        st.caption(
+            "Write a new instruction to run the model, or design a test on recorded actions "
+            "to evaluate a hypothesis immediately. Training lets you change the model itself."
+        )
         track = st.radio(
             "Advanced activity",
-            ["Authored experiment", "Training and checkpoints"],
+            ["Authored experiment", "Design a test on recorded actions", "Training and checkpoints"],
             horizontal=True,
             key="_experiment_track",
         )
         if track == "Training and checkpoints":
             st.title("Training and checkpoints")
+            st.write(
+                "What changes when you train only the output projection? Inspect the recorded "
+                "optimizer steps, or train your own checkpoint and evaluate it on the same observation."
+            )
             render_explorer("training", owner)
+        elif track == "Design a test on recorded actions":
+            from vla_visualizer.ui.recorded_investigation import render_recorded_investigation
+
+            render_recorded_investigation()
         else:
-            with st.container(border=True):
-                learning.activity(advanced=True)
+            learning.activity(advanced=True)
+            st.button(
+                "Design a test using the bundled predictions",
+                key="advanced_open_recording",
+                on_click=lambda: st.session_state.update(_experiment_track="Design a test on recorded actions"),
+            )
+            st.button(
+                "Investigate training and checkpoints",
+                key="advanced_open_training",
+                on_click=lambda: st.session_state.update(_experiment_track="Training and checkpoints"),
+            )
         learning.next_page("Simulation")
     elif page == "Simulation":
         render_simulation(owner)
