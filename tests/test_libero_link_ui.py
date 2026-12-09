@@ -6,6 +6,7 @@ from streamlit.testing.v1 import AppTest
 
 from vla_visualizer.config import ROOT
 from vla_visualizer.execution.jobs import JobManager, atomic_json
+from vla_visualizer.simulation.compatibility import MODEL
 from vla_visualizer.simulation.tasks import task_spec
 from vla_visualizer.ui import simulation_page, workflow
 
@@ -32,6 +33,7 @@ def test_authored_instruction_reaches_rollout_once(tmp_path, monkeypatch):
     app.session_state["learning_page"] = "Intermediate"
     app.run()
     app.radio(key="intermediate_activity").set_value("Run a LIBERO instruction").run()
+    assert app.selectbox(key="_intermediate_libero_policy").value == MODEL
     app.selectbox(key="_intermediate_libero_task").set_value(1).run()
     assert app.text_input(key="_intermediate_libero_instruction").value == task_spec(1).instruction
     wording = "Put the black bowl next to the ramekin on the plate."
@@ -87,6 +89,31 @@ def test_owned_libero_checkpoint_transfers_without_training_again(tmp_path, monk
     assert len(app.selectbox(key="_simulation_libero_policy").options) == 2
     app.button(key="start_simulation").click().run()
     assert jobs[0].kind == "simulation" and jobs[0].checkpoint_job == directory.name
+
+
+def test_switch_back_to_pretrained_across_pages(tmp_path, monkeypatch):
+    app, manager, jobs = _app(tmp_path, monkeypatch)
+    job = "a" * 32
+    directory = manager.directory(job)
+    directory.mkdir()
+    atomic_json(directory / "status.json", {
+        "run_id": job, "kind": "libero_training", "owner_hash": sha256(b"user").hexdigest(),
+        "state": "completed", "created_unix": 1,
+    })
+    app.session_state["learning_page"] = "Intermediate"
+    app.run()
+    app.radio(key="intermediate_activity").set_value("Run a LIBERO instruction").run()
+    key = "_intermediate_libero_policy"
+    app.selectbox(key=key).set_value(job).run()
+    assert app.session_state["libero_checkpoint"] == job
+    app.selectbox(key=key).set_value(MODEL).run()
+    app.number_input(key="_intermediate_libero_seed").set_value(3).run()
+    assert app.selectbox(key=key).value == MODEL
+    assert app.session_state["libero_checkpoint"] is None
+    app.button(key="intermediate_libero_run").click().run()
+    assert not app.exception
+    assert app.selectbox(key="_simulation_libero_policy").value == MODEL
+    assert len(jobs) == 1 and jobs[0].checkpoint_job is None
 
 
 def test_comparison_requires_matching_render_and_model(tmp_path, monkeypatch):

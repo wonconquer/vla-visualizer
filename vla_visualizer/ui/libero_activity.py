@@ -88,24 +88,28 @@ def task_editor(location, checkpoints):
         args=(seed_key, "libero_seed"),
         help="Reuse the seed and task to compare wording or checkpoints with a matched start.",
     )
-    options = [None, *checkpoints]
     checkpoint = state.get("libero_checkpoint")
-    state[policy_key] = checkpoint if checkpoint in options else None
-    checkpoint = st.selectbox(
+    state[policy_key] = checkpoint if checkpoint in checkpoints else MODEL
+
+    def change_checkpoint():
+        selected = state[policy_key]
+        state["libero_checkpoint"] = None if selected == MODEL else selected
+
+    # Streamlit reserves None for an empty selection; use the model ID in the widget.
+    selected = st.selectbox(
         "Policy checkpoint",
-        options,
+        [MODEL, *checkpoints],
         key=policy_key,
-        format_func=lambda job: f"My LIBERO checkpoint · {job[:12]}"
-        if job
-        else "Pretrained SmolVLA · LIBERO",
-        on_change=_copy,
-        args=(policy_key, "libero_checkpoint"),
+        format_func=lambda value: "Pretrained SmolVLA · LIBERO"
+        if value == MODEL
+        else f"My LIBERO checkpoint · {value[:12]}",
+        on_change=change_checkpoint,
     )
     return {
         "simulation_task_id": task_id,
         "instruction": instruction,
         "seed": int(seed),
-        "checkpoint_job": checkpoint,
+        "checkpoint_job": None if selected == MODEL else selected,
     }
 
 
