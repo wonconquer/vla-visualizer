@@ -11,7 +11,9 @@ import resource
 from time import perf_counter
 
 from vla_visualizer.adapters.base import BaseVLAAdapter
-from vla_visualizer.adapters.smolvla_config import MVP_CHECKPOINT, SmolVLACheckpoint
+from vla_visualizer.adapters.smolvla_config import (
+    BACKBONE, BACKBONE_FILES, BACKBONE_REVISION, CHECKPOINT_FILES, MVP_CHECKPOINT, SmolVLACheckpoint,
+)
 from vla_visualizer.contracts import (
     CaptureOptions,
     InferenceResult,
@@ -26,29 +28,6 @@ from vla_visualizer.contracts import (
 
 CHECKPOINT = MVP_CHECKPOINT.repo_id
 REVISION = MVP_CHECKPOINT.revision
-BACKBONE = "HuggingFaceTB/SmolVLM2-500M-Video-Instruct"
-BACKBONE_REVISION = "7b375e1b73b11138ff12fe22c8f2822d8fe03467"
-CHECKPOINT_FILES = (
-    "config.json",
-    "model.safetensors",
-    "policy_preprocessor.json",
-    "policy_postprocessor.json",
-    "policy_preprocessor_step_5_normalizer_processor.safetensors",
-    "policy_postprocessor_step_0_unnormalizer_processor.safetensors",
-)
-BACKBONE_FILES = (
-    "config.json",
-    "preprocessor_config.json",
-    "processor_config.json",
-    "tokenizer.json",
-    "tokenizer_config.json",
-    "special_tokens_map.json",
-    "added_tokens.json",
-    "chat_template.json",
-    "generation_config.json",
-    "merges.txt",
-    "vocab.json",
-)
 
 
 class NormalizationCompatibilityError(RuntimeError):
@@ -156,7 +135,7 @@ def inspect_checkpoint_normalization(
             "joint_names": checkpoint.joint_names,
             "coordinate_convention": checkpoint.coordinate_convention,
             "statistics_source": "native checkpoint processor files; no override",
-            "pairing_evidence": "docs/DATA.md and assets/sample_inputs/dataset_metadata.json",
+            "pairing_evidence": "docs/SMOLVLA_PAIRING.md and docs/smolvla_pairing.json",
         }
     return report
 
@@ -179,7 +158,7 @@ def require_verified_normalization(report: dict) -> None:
             f"missing={missing}; invalid={invalid}. "
             "State statistics and the action-profile semantics must be verified together. "
             "No dataset-prefix or reference-statistics fallback is allowed. "
-            "See docs/DATA.md (upstream LeRobot #4415)."
+            "See docs/NORMALIZATION_AUDIT.md (upstream LeRobot #4415)."
         )
 
 
@@ -273,6 +252,10 @@ class SmolVLAAdapter(BaseVLAAdapter):
         from vla_visualizer.config import cache_dir
 
         cache = options.cache_dir or str(cache_dir())
+        # Reuse a complete immutable snapshot without making a network request.
+        snapshot = Path(cache) / ("models--" + repo.replace("/", "--")) / "snapshots" / revision
+        if all((snapshot / name).is_file() for name in files):
+            return str(snapshot)
         path = snapshot_download(
             repo,
             revision=revision,
@@ -456,7 +439,7 @@ class SmolVLAAdapter(BaseVLAAdapter):
                 if value.device.type != self._options.device or not value.isfinite().all():
                     raise RuntimeError("Preprocessed tensors have an invalid device or value.")
                 if value.is_floating_point() and value.dtype != torch.float32:
-                    raise RuntimeError("Inference requires float32 preprocessed tensors.")
+                    raise RuntimeError("Phase 2 requires float32 preprocessed tensors.")
         self._state_normalization_verified = True
         self._normalized_state = state.detach().cpu().tolist()
         self._observation_provenance = dict(observation.provenance)

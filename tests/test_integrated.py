@@ -1,8 +1,9 @@
-"""Test artifact mapping and model-free UI regression separately from browser acceptance."""
+"""실제 CPU artifact의 mapping과 실행 없는 UI 회귀. 브라우저 수용 검증과 구분합니다."""
 
 from copy import deepcopy
 import json
 import os
+from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -109,6 +110,49 @@ def test_separate_worker_readiness_fails_explicitly(tmp_path, monkeypatch):
     assert "FileNotFoundError" in result["blockers"][0]
 
 
+def test_simulation_readiness_uses_the_selected_virtual_environment(tmp_path, monkeypatch):
+    import sys
+    import venv
+
+    from vla_visualizer.config import worker_python
+    from vla_visualizer.simulation.compatibility import worker_readiness
+
+    venv.EnvBuilder(symlinks=True).create(tmp_path / "sim")
+    executable = tmp_path / "sim/bin/python"
+    assert executable.resolve() == Path(sys.executable).resolve()
+    monkeypatch.setenv("VLA_SIM_PYTHON", str(executable))
+    monkeypatch.delenv("VLA_WORKER_PYTHON", raising=False)
+    report = worker_readiness()
+    assert report["python_executable"] == worker_python("simulation") == str(executable)
+    assert report["python_prefix"] == str(tmp_path / "sim")
+    assert report["versions"]["lerobot"] is None
+    assert worker_python("training") == sys.executable
+
+
+def test_task_asset_discovery_follows_only_pinned_xml_dependencies(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from scripts import prepare_assets
+
+    xml = tmp_path / "scene.xml"
+    xml.write_text('<mujoco><asset><mesh file="object.stl"/></asset></mujoco>')
+    monkeypatch.setattr(prepare_assets, "TASK_XML", ("scene/scene.xml",))
+    monkeypatch.setattr(prepare_assets, "TASK_TEXTURES", ())
+    requests = []
+
+    def find(repo, *, paths, repo_type, revision):
+        assert repo == prepare_assets.ASSETS_REPO and revision == prepare_assets.ASSETS_REVISION
+        assert repo_type == "dataset"
+        requests.extend(paths)
+        return [SimpleNamespace(path=path, size=16) for path in paths]
+
+    api = SimpleNamespace(get_paths_info=find)
+    assert prepare_assets.task_files(api, lambda _: xml) == ["scene/object.stl", "scene/scene.xml"]
+    assert requests == ["scene/scene.xml", "scene/object.stl"]
+    xml.write_text('<mujoco><asset><mesh file="../../external.stl"/></asset></mujoco>')
+    with pytest.raises(ValueError, match="external MJCF asset"):
+        prepare_assets.task_files(api, lambda _: xml)
+
+
 def test_delta_checkpoint_roundtrip_and_corruption(tmp_path):
     from types import SimpleNamespace
     import torch
@@ -144,7 +188,7 @@ def test_dataset_real_frames_mask_and_ui_no_model_work(monkeypatch):
     from vla_visualizer.data.so100 import catalog, observation, target_chunk
 
     if "0" not in catalog()["episodes"]:
-        pytest.skip("Requires a locally prepared episode")
+        pytest.skip("로컬 episode 준비 필요")
     first = observation(0, 0)
     later = observation(0, 120)
     for camera in first.images:
@@ -155,11 +199,12 @@ def test_dataset_real_frames_mask_and_ui_no_model_work(monkeypatch):
     assert mask.tolist() == [False] + [True] * 49
 
     def forbidden(*args, **kwargs):
-        raise AssertionError("Exploration, hover or replay attempted a model job")
+        raise AssertionError("탐색/hover/재생에서 모델 작업 호출")
 
     monkeypatch.setattr(JobManager, "submit", forbidden)
     app = AppTest.from_file(ROOT / "app.py", default_timeout=40).run()
-    app.selectbox(key="education_scenario").select("SO100 · dataset episode/frame exploration").run()
+    app.radio(key="_learning_page").set_value("Explore a Model").run()
+    app.selectbox(key="education_scenario_baseline").select("SO100 · dataset episode/frame exploration").run()
     assert not app.exception
     app.slider(key="dataset_frame").set_value(120).run()
     assert app.session_state["education_observation"].provenance["frame_index"] == 120

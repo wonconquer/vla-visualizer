@@ -1,0 +1,102 @@
+"""LIBERO task controls and run-scoped playback."""
+
+import streamlit as st
+
+from vla_visualizer.execution.jobs import JobConfig, TERMINAL
+from vla_visualizer.simulation.compatibility import INSTRUCTION, MODEL, worker_readiness
+from vla_visualizer.ui.phase5_diagnostics import render_rollout
+from vla_visualizer.ui.presentation import present
+from vla_visualizer.ui.workflow import consume_completed, job_feedback, manager
+
+
+def render_simulation(owner):
+    st.title("Simulation")
+    st.caption(
+        "Apply and Analyze · Follow a prediction from the policy to the robot and the updated scene."
+    )
+    controls, scene = st.columns([1, 2])
+    status = consume_completed(owner)
+    with controls:
+        st.subheader("LIBERO Spatial", anchor=False)
+        st.write("**Task 0** · " + INSTRUCTION.capitalize() + ".")
+        st.caption("Policy: " + MODEL)
+        report = st.session_state.get("simulation_readiness")
+        run, check = st.columns([1.5, 1])
+        if check.button("Recheck", key="recheck_simulation") or report is None:
+            report = st.session_state["simulation_readiness"] = worker_readiness()
+        if report["blockers"]:
+            packages = [item for item in report["blockers"] if "; installed:" in item]
+            st.warning(present("\n\n".join(packages) if packages else report["blockers"][0]))
+            with st.expander("All readiness blockers"):
+                for blocker in report["blockers"]:
+                    st.write(present(blocker))
+                st.caption("After preparing the simulation worker, select Recheck.")
+        else:
+            st.success("Prerequisites present. Run simulation to verify execution.")
+        st.caption("This task uses a simulated Panda arm. Explore a Model uses recorded SO100 observations.")
+        active = status and status["state"] not in TERMINAL
+        if run.button(
+            "Run simulation",
+            key="start_simulation",
+            type="primary",
+            disabled=bool(report["blockers"] or active),
+        ):
+            try:
+                st.session_state["active_job"] = manager().submit(
+                    JobConfig(
+                        kind="simulation",
+                        device=st.session_state.get("worker_device", "cpu"),
+                        seed=st.session_state.get("worker_seed", 0),
+                        max_seconds=st.session_state.get("worker_seconds", 300),
+                        max_steps=st.session_state.get("worker_sim_steps", 100),
+                        action_steps=st.session_state.get("worker_action_steps", 10),
+                    ),
+                    owner,
+                )
+                st.rerun()
+            except (ValueError, RuntimeError, OSError) as exc:
+                st.error(present(str(exc)))
+        with st.expander("Rollout settings"):
+            st.slider(
+                "Maximum simulator control steps", 20, 280, 100, step=20, key="worker_sim_steps"
+            )
+            st.selectbox(
+                "Actions executed before replanning",
+                [1, 5, 10, 50],
+                index=2,
+                key="worker_action_steps",
+            )
+        with st.expander("Worker readiness details"):
+            st.json(present(report), expanded=False)
+    with scene:
+        st.subheader("Simulator scene")
+        if status and (status["kind"] == "simulation" or status["state"] not in TERMINAL):
+            job_feedback(status["run_id"], owner, refresh_terminal=True)
+        completed = manager().completed(owner, "simulation")
+        choices = [
+            row["run_id"]
+            for row in completed
+            if (manager().directory(row["run_id"]) / "rollout.json").is_file()
+        ]
+        latest = status and status["kind"] == "simulation" and status["state"] in TERMINAL
+        if latest:
+            job = status["run_id"]
+            if (manager().directory(job) / "rollout.json").is_file():
+                choices = list(dict.fromkeys([job, *choices]))
+                if st.session_state.get("simulation_presented_job") != job:
+                    st.session_state["simulation_replay"] = job
+                    st.session_state["simulation_presented_job"] = job
+        if not choices:
+            st.info(
+                "A genuine LIBERO scene will appear here when the simulator renders its first frame."
+            )
+            return
+        if st.session_state.get("simulation_replay") not in choices:
+            st.session_state["simulation_replay"] = choices[0]
+        selected = st.selectbox(
+            "Saved simulator runs",
+            choices,
+            key="simulation_replay",
+            format_func=lambda value: "Run " + value[:12],
+        )
+        render_rollout(manager().directory(selected))

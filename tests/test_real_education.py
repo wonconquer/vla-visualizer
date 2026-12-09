@@ -1,4 +1,4 @@
-"""Verify selected instructions through actual tokenization, inference and isolated replay."""
+"""선택 instruction → 실제 tokenizer / embedding / 추론 및 replay 분리의 수용 검사."""
 
 from hashlib import sha256
 import json
@@ -15,19 +15,20 @@ from vla_visualizer.inference.replay import select_records
 
 
 @pytest.mark.integration
-@pytest.mark.skipif(os.environ.get('ECE525_EDUCATION_REAL')!='1',reason='Requires the pinned SmolVLA cache')
+@pytest.mark.skipif(os.environ.get('ECE525_EDUCATION_REAL')!='1',reason='고정된 실제 SmolVLA cache 필요')
 def test_selected_instruction_reaches_actual_model(monkeypatch):
     from vla_visualizer.ui.workflow import manager
     from vla_visualizer.adapters.smolvla import SmolVLAAdapter, BACKBONE, BACKBONE_REVISION, BACKBONE_FILES
     from vla_visualizer.contracts import LoadOptions
     from transformers import AutoTokenizer
-    destination=ROOT/'outputs/instruction_checks/ui_jobs'
+    destination=ROOT/'outputs/phase5_education/ui_jobs'
     monkeypatch.setenv('VLA_ARTIFACT_DIR',str(destination))
     manager.clear()
     app=AppTest.from_file(ROOT/'app.py',default_timeout=60).run()
+    app.radio(key="_learning_page").set_value("Explore a Model").run()
     assert not app.exception
     instruction=INSTRUCTION_EXAMPLES[1][1]
-    app.selectbox(key='instruction_example').select(instruction).run()
+    app.selectbox(key="instruction_example_baseline").select(instruction).run()
     app.button(key='start_job').click().run()
     assert not app.exception
     job=app.session_state['active_job']
@@ -75,5 +76,5 @@ def test_selected_instruction_reaches_actual_model(monkeypatch):
             'native_action_shape':capture['metadata']['native_action_shape'],
             'hook_count_after':capture['intermediates']['hook_count_after'],
             'replay_additional_jobs':0,'replay_sha256_unchanged':True,
-            'browser_visual_acceptance':False,'scope':'Actual model inference and AppTest; browser screenshot acceptance is separate'}
-    (ROOT/'outputs/instruction_checks/real_instruction_validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+            'browser_visual_acceptance':False,'scope_ko':'실제 모델 추론 + AppTest; browser screenshot 검증은 별도'}
+    (ROOT/'outputs/phase5_education/real_instruction_validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))

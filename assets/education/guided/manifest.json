@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "origin": "Actual matched CPU worker",
+  "job_id": "99be2e9d586b45cb860efad809fbf140",
+  "baseline": "baseline.json",
+  "variation": "variation.json",
+  "comparison": {
+    "schema_version": 1,
+    "status": "matched measurements",
+    "baseline_capture_id": "f0c7e341-e76f-4896-9f83-91ff546bc5d6",
+    "variation_capture_id": "538875c4-8053-4939-b164-7feb2e756a18",
+    "baseline_instruction": "Pick up the cube and place it in the box.",
+    "variation_instruction": "Place the cube into the box.",
+    "checkpoint": "Zekai-Chen/smolvla_so100_pickplace_ft_2cam",
+    "revision": "77172eaffe82c0897945607bfe818b5b164eb57e",
+    "sample_identity": "episode 0 / frame 0 / timestamp 0.0 seconds / task_index 0",
+    "seed": 0,
+    "device": "cpu",
+    "initial_noise_sha256": "d221dcc92a1469f6396fdf7b381a324315a75e65e4ceeb9d6175c0f28b241fcf",
+    "matched_camera_pixels": true,
+    "matched_raw_and_normalized_state": true,
+    "matched_processing_geometry": true,
+    "differences_by_dimension": [
+      {
+        "dimension": "shoulder_pan",
+        "unit": "calibrated degrees",
+        "mean_absolute_difference": 0.33541557312011716,
+        "max_absolute_difference": 0.6678628921508789
+      },
+      {
+        "dimension": "shoulder_lift",
+        "unit": "calibrated degrees",
+        "mean_absolute_difference": 5.302494201660156,
+        "max_absolute_difference": 15.766693115234375
+      },
+      {
+        "dimension": "elbow_flex",
+        "unit": "calibrated degrees",
+        "mean_absolute_difference": 3.459078674316406,
+        "max_absolute_difference": 8.778717041015625
+      },
+      {
+        "dimension": "wrist_flex",
+        "unit": "calibrated degrees",
+        "mean_absolute_difference": 2.1695924377441407,
+        "max_absolute_difference": 5.1526947021484375
+      },
+      {
+        "dimension": "wrist_roll",
+        "unit": "calibrated degrees",
+        "mean_absolute_difference": 0.6680923461914062,
+        "max_absolute_difference": 1.021484375
+      },
+      {
+        "dimension": "gripper",
+        "unit": "calibrated gripper percentage points",
+        "mean_absolute_difference": 0.3341964054107666,
+        "max_absolute_difference": 1.0248355865478516
+      }
+    ],
+    "simulator_control_steps": 0,
+    "task_success": null,
+    "interpretation": "Prediction differences on a fixed recorded observation; task completion was not evaluated."
+  }
+}

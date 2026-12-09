@@ -39,6 +39,7 @@ def test_ui_state_loss_mode_switch_and_empty_stages(monkeypatch):
 
     monkeypatch.setattr(JobManager, "submit", forbidden)
     app = AppTest.from_file(ROOT / "app.py", default_timeout=40).run()
+    app.radio(key="_learning_page").set_value("Explore a Model").run()
     assert not app.exception
     del app.session_state["edu_stage"]
     app.run()
@@ -46,7 +47,8 @@ def test_ui_state_loss_mode_switch_and_empty_stages(monkeypatch):
     app.button(key="saved_full_loop").click().run()
     snapshot = app.session_state["education_run"].snapshot
     app.selectbox(key="_edu_stage").select("velocity").run()
-    app.selectbox(key="workflow_mode").select("Training").run()
+    app.radio(key="_learning_page").set_value("Experiments").run()
+    app.radio(key="_experiment_track").set_value("Training and checkpoints").run()
     app.button(key="saved_training").click().run()
     app.selectbox(key="_edu_stage").select("update").run()
     # A token pin event must not reset training to its forward stage.
@@ -58,8 +60,8 @@ def test_ui_state_loss_mode_switch_and_empty_stages(monkeypatch):
         )
         app.run()
         assert app.session_state["edu_stage"] == "update"
-    app.selectbox(key="workflow_mode").select("Simulation").run()
-    app.selectbox(key="workflow_mode").select("Explore / Inference").run()
+    app.radio(key="_learning_page").set_value("Simulation").run()
+    app.radio(key="_learning_page").set_value("Explore a Model").run()
     assert not app.exception and app.session_state["edu_stage"] == "velocity"
     assert app.session_state["education_run"].snapshot == snapshot
     app.session_state["edu_stage"] = "unknown-stage"
@@ -141,7 +143,7 @@ def test_completed_checkpoint_view_does_not_require_a_baseline_run(tmp_path, mon
     owner = "fixture-session"
     parent = "1" * 32
     child = "2" * 32
-    training = json.loads((ROOT / "assets/education/training_capture.json").read_text())
+    training = json.loads((ROOT / "assets/education/training_integrated_evidence.json").read_text())
     training["result"]["run_id"] = parent
     directory = manager.directory(parent)
     directory.mkdir()
@@ -175,7 +177,8 @@ def test_completed_checkpoint_view_does_not_require_a_baseline_run(tmp_path, mon
     app.session_state["job_owner"] = owner
     app.session_state["active_job"] = child
     app.run()
-    app.selectbox(key="workflow_mode").select("Training").run()
+    app.radio(key="_learning_page").set_value("Experiments").run()
+    app.radio(key="_experiment_track").set_value("Training and checkpoints").run()
     assert not app.exception
     assert "education_run" not in app.session_state
     assert (

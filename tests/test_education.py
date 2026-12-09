@@ -1,4 +1,4 @@
-"""Check saved-capture mapping and execution isolation, independently of browser acceptance."""
+"""실제 저장 capture의 교육용 연결과 모델 실행 분리 검사. Browser 수용 검증과 별개."""
 
 from copy import deepcopy
 import json
@@ -19,7 +19,7 @@ def test_instruction_contract_and_compatibility():
     for _, text in INSTRUCTION_EXAMPLES:
         assert JobConfig(instruction=text).instruction == text
     with pytest.raises(ValueError):
-        JobConfig(instruction='an unsupported task')
+        JobConfig(instruction='')
     with pytest.raises(ValueError):
         JobConfig(kind='training', instruction=INSTRUCTION_EXAMPLES[1][1])
 
@@ -59,9 +59,10 @@ def test_all_real_capture_views_and_play_without_inference(monkeypatch):
     monkeypatch.setattr(InferenceRunner,'run_inference',forbidden)
     monkeypatch.setattr(InferenceRunner,'load',forbidden)
     app = AppTest.from_file(ROOT/'app.py', default_timeout=30).run()
+    app.radio(key="_learning_page").set_value("Explore a Model").run()
     assert not app.exception
     assert app.selectbox(key='education_model').options==['SmolVLA']
-    assert app.selectbox(key='instruction_example')
+    assert app.selectbox(key="instruction_example_baseline")
     app.button(key='saved_evidence').click().run()
     assert not app.exception
     snapshot=app.session_state['education_run'].snapshot
@@ -77,17 +78,17 @@ def test_all_real_capture_views_and_play_without_inference(monkeypatch):
     assert app.session_state['edu_stage']=='top_connector'
     app.button(key='edu_pause').click().run()
     assert not app.session_state['edu_playing']
-    app.selectbox(key='instruction_example').select(INSTRUCTION_EXAMPLES[1][1]).run()
+    app.selectbox(key="instruction_example_baseline").select(INSTRUCTION_EXAMPLES[1][1]).run()
     assert app.session_state['education_run'].snapshot==snapshot
     assert any('This capture used:' in e.value for e in app.warning)
-    app.selectbox(key='workflow_mode').select('Simulation').run()
-    assert app.button(key='start_job').disabled
+    app.radio(key="_learning_page").set_value("Simulation").run()
+    assert app.button(key="start_simulation").disabled
     assert not app.get('imgs')
-    assert app.selectbox(key='education_model').value=='smolvla'
+    assert any("Policy: lerobot/smolvla_libero" in e.value for e in app.caption)
 
 
 def test_training_measured_events_and_fixed_probe():
-    record=json.loads((ROOT/'assets/education/training_capture.json').read_text())
+    record=json.loads((ROOT/'assets/education/training_evidence.json').read_text())
     assert record['visualization']['hook_count_after_step']==0
     assert 'target_velocity' in record['visualization']['objective']
     steps=record['visualization']['steps']
@@ -114,7 +115,9 @@ def test_probe_does_not_change_rng_flags_or_parameters():
 
 def test_training_ui_has_frozen_scope_and_update_views():
     app=AppTest.from_file(ROOT/'app.py',default_timeout=30).run()
-    app.selectbox(key='workflow_mode').select('Training').run()
+    app.radio(key="_learning_page").set_value("Explore a Model").run()
+    app.radio(key="_learning_page").set_value("Experiments").run()
+    app.radio(key="_experiment_track").set_value("Training and checkpoints").run()
     app.button(key='saved_training').click().run()
     for phase in ['forward','objective','loss','backward','update','next']:
         app.selectbox(key='_edu_stage').select(phase).run()

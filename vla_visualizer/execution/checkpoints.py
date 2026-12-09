@@ -1,4 +1,4 @@
-"""Store deltas against an immutable base and load supported standalone checkpoints."""
+"""Immutable base와 작은 delta의 명시적 저장 계약. 기존 standalone checkpoint도 읽습니다."""
 
 import json
 from pathlib import Path
@@ -46,7 +46,7 @@ def load_trained_checkpoint(adapter, directory):
     directory = Path(directory)
     manifest_path = directory / "checkpoint_manifest.json"
     if not manifest_path.exists():
-        # Standalone checkpoints remain supported.
+        # Existing Phase 5 standalone checkpoint contract remains supported.
         tensors = load_file(str(directory / "model.safetensors"))
         adapter._policy.load_state_dict(tensors, strict=True)
         return {

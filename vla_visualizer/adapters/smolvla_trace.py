@@ -1,4 +1,4 @@
-"""Read-only profiling scoped to one native inference call."""
+"""Native 함수를 바꾸지 않는 한 호출 범위의 read-only Python profile 측정."""
 
 import sys
 

@@ -28,7 +28,12 @@ MVP_CHECKPOINT = SmolVLACheckpoint(
         ("observation.images.wrist", "observation.images.camera2"),
     ),
     joint_names=(
-        "shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper",
+        "shoulder_pan",
+        "shoulder_lift",
+        "elbow_flex",
+        "wrist_flex",
+        "wrist_roll",
+        "gripper",
     ),
     artifact_sha256=(
         ("config.json", "ee725c2a4b4cce0ec41af6a8f8c94d221473879442ac35aa8495f3ab304264eb"),
@@ -55,4 +60,29 @@ MVP_CHECKPOINT = SmolVLACheckpoint(
         "gripper in calibrated percent (nominal 0–100). State is measured follower "
         "position; actions are absolute target positions."
     ),
+)
+
+CHECKPOINT_FILES = (
+    "config.json",
+    "model.safetensors",
+    "policy_preprocessor.json",
+    "policy_postprocessor.json",
+    "policy_preprocessor_step_5_normalizer_processor.safetensors",
+    "policy_postprocessor_step_0_unnormalizer_processor.safetensors",
+)
+
+BACKBONE = "HuggingFaceTB/SmolVLM2-500M-Video-Instruct"
+BACKBONE_REVISION = "7b375e1b73b11138ff12fe22c8f2822d8fe03467"
+BACKBONE_FILES = (
+    "config.json",
+    "preprocessor_config.json",
+    "processor_config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "special_tokens_map.json",
+    "added_tokens.json",
+    "chat_template.json",
+    "generation_config.json",
+    "merges.txt",
+    "vocab.json",
 )

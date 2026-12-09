@@ -36,13 +36,14 @@ def test_actual_english_workflows(monkeypatch):
         raise AssertionError("Real worker did not finish within the validation deadline")
 
     app = AppTest.from_file(ROOT / "app.py", default_timeout=45).run()
+    app.radio(key="_learning_page").set_value("Explore a Model").run()
     assert not app.exception
-    app.selectbox(key="education_scenario").select(
+    app.selectbox(key="education_scenario_baseline").select(
         "SO100 · dataset episode/frame exploration"
     ).run()
     app.slider(key="dataset_frame").set_value(120).run()
     instruction = "Move the cube into the box."
-    app.selectbox(key="instruction_example").select(instruction).run()
+    app.selectbox(key="instruction_example_baseline").select(instruction).run()
     app.button(key="start_job").click().run()
     assert not app.exception
     job = app.session_state["active_job"]
@@ -62,7 +63,7 @@ def test_actual_english_workflows(monkeypatch):
     app.button(key="edu_next").click().run()
     assert not app.exception
     assert app.session_state["edu_stage"] == "action_state" and app.session_state["edu_flow"] == 1
-    app.selectbox(key="instruction_example").select(
+    app.selectbox(key="instruction_example_baseline").select(
         "Pick up the cube and place it in the box."
     ).run()
     assert app.session_state["education_run"].snapshot == snapshot

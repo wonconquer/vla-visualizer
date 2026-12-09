@@ -52,6 +52,7 @@ def test_timer_continues_past_wrist_despite_delayed_widget_echo(
     monkeypatch.setattr(InferenceRunner, "load", forbidden)
     monkeypatch.setattr(InferenceRunner, "run_inference", forbidden)
     app = AppTest.from_file(ROOT / "app.py", default_timeout=40).run()
+    app.radio(key="_learning_page").set_value("Explore a Model").run()
     app.button(key=button).click().run()
     snapshot = app.session_state["education_run"].snapshot
     app.slider(key="_edu_action").set_value(49).run()

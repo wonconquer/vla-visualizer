@@ -19,6 +19,14 @@ def bounded_setting(name: str, default: int, minimum: int, maximum: int) -> int:
     return value
 
 
+def model_downloads_enabled() -> bool:
+    """An explicit model job may fetch its pinned public files on first use."""
+    return (
+        os.environ.get("VLA_DOWNLOAD_MODELS", "1") == "1"
+        and os.environ.get("HF_HUB_OFFLINE", "").lower() not in {"1", "true", "yes", "on"}
+    )
+
+
 def cache_dir() -> Path:
     return path_setting("VLA_MODEL_CACHE", ".cache/huggingface/hub")
 
@@ -29,7 +37,15 @@ def artifact_root() -> Path:
 
 def worker_python(kind: str) -> str:
     key = "VLA_SIM_PYTHON" if kind == "simulation" else "VLA_WORKER_PYTHON"
-    return os.environ.get(key, sys.executable)
+    configured = os.environ.get(key)
+    if configured:
+        # Preserve the virtual environment's entry point, even if it is a symlink.
+        path = Path(configured).expanduser()
+        return str(ROOT / path) if not path.is_absolute() else str(path)
+    simulation = ROOT / ".venv-sim" / "bin" / "python"
+    if kind == "simulation" and (simulation.exists() or simulation.is_symlink()):
+        return str(simulation)
+    return sys.executable
 
 
 def sample_path() -> Path:

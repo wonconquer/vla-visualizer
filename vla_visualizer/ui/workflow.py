@@ -1,6 +1,6 @@
-"""Explore SmolVLA information flow; model execution uses explicit jobs."""
+"""학생 중심의 SmolVLA Information flow UI. 실제 계산은 기존 job 경계에서만 실행합니다."""
 
-from copy import deepcopy
+from vla_visualizer.ui.presentation import present
 
 from hashlib import sha256
 from io import BytesIO
@@ -23,11 +23,6 @@ from vla_visualizer.ui.education_training import TRAIN_STAGES, render_training
 from vla_visualizer.ui.execution_flow import call_events, iterations, step_position
 from vla_visualizer.ui.education_state import ensure_selection, widget_value, commit_widget
 
-MODES = {
-    "Explore / Inference": "baseline",
-    "Training": "training",
-    "Simulation": "simulation",
-}
 _pipeline = components.declare_component(
     "smolvla_pipeline", path=str(Path(__file__).parent / "pipeline_component")
 )
@@ -49,7 +44,10 @@ def local_file(directory, name):
 def saved_capture():
     from vla_visualizer.adapters.smolvla import SmolVLAAdapter
 
-    capture = read_json(ROOT / "assets/education/reference_capture.json")
+    source = ROOT / "assets/education/reference_capture.json"
+    if not source.is_file():
+        source = ROOT / "docs/phase3_integration_validation.json"
+    capture = read_json(source)
     manifest = read_json(sample_path())
     for camera, filename in manifest["images"].items():
         expected = capture["metadata"]["observation_provenance"]["image_sha256_by_camera"][camera]
@@ -59,7 +57,7 @@ def saved_capture():
         capture,
         SmolVLAAdapter().get_inspection_spec(),
         read_observation(sample_path()),
-        origin="recorded reference capture; no new inference",
+        origin="verified Phase 3 capture; no new inference",
     )
 
 
@@ -472,18 +470,31 @@ def consume_completed(owner):
     return status
 
 
-@st.fragment(run_every=1.0)
-def job_feedback(job, owner):
+def job_feedback(job, owner, refresh_terminal=False):
+    status = manager().status(job, owner)
+    st.fragment(run_every=1.0 if status["state"] not in TERMINAL else None)(_job_feedback)(
+        job, owner, status["state"], refresh_terminal
+    )
+
+
+def _job_feedback(job, owner, initial_state, refresh_terminal):
     status = manager().status(job, owner)
     names = {
         "baseline": "Real inference",
         "training": "Real training",
         "simulation": "Simulation",
         "evaluate": "Trained-checkpoint inference",
+        "experiment": "Matched instruction experiment",
     }
     directory = manager().directory(job)
+    if (
+        status["state"] in TERMINAL
+        and initial_state not in TERMINAL
+        and (refresh_terminal or status["state"] == "completed")
+    ):
+        st.rerun()
     st.caption(
-        f"{names[status['kind']]} · {status['state']} · {deepcopy(status['progress'].get('phase', 'Waiting to start'))}"
+        f"{names[status['kind']]} · Run {job} · {status['state']} · {present(status['progress'].get('phase', 'Waiting to start'))}"
     )
     if status["state"] not in TERMINAL:
         if status["kind"] == "simulation":
@@ -499,16 +510,16 @@ def job_feedback(job, owner):
                 )
         if st.button("Cancel execution", key="cancel_job"):
             manager().cancel(job, owner)
-    elif st.session_state.get("education_loaded_job") != job and status["state"] == "completed":
-        st.rerun()
     elif status["state"] != "completed":
         st.warning("The job did not complete. See the diagnostic panel for the exact failure.")
+        if (directory / "error.json").is_file():
+            st.error(present(read_json(directory / "error.json")["message"]))
     with st.expander("Developer details · run / configuration / diagnostics / downloads"):
         st.code(job, language=None)
-        st.json(deepcopy(status), expanded=False)
+        st.json(present(status), expanded=False)
         for name in ("error.json", "preflight.json", "result.json"):
             if (directory / name).exists():
-                st.json(deepcopy(read_json(directory / name)), expanded=False)
+                st.json(present(read_json(directory / name)), expanded=False)
         if status["state"] in TERMINAL:
             try:
                 archive = manager().export(job, owner)
@@ -526,21 +537,52 @@ def job_feedback(job, owner):
                 )
 
 
-def main():
-    st.set_page_config(page_title="VLA Model Explorer and Visualizer", page_icon="◈", layout="wide")
-    st.markdown(
-        """<style>.block-container{max-width:1500px;padding-top:1.6rem}
-    [data-testid="stMetric"]{background:#f5f7fc;padding:12px;border-radius:10px}
-    h1{letter-spacing:-.04em}div[data-testid="stVerticalBlock"]{gap:.65rem}</style>""",
-        unsafe_allow_html=True,
-    )
-    st.caption("ECE525 · Observation → representation → context → action")
-    st.title("VLA Model Explorer and Visualizer")
-    st.caption("Interactive Inspection and Inference Replay with SmolVLA")
-    st.write(
-        "Follow how images, instructions, and robot state become internal representations and actions."
-    )
-    cols = st.columns([1, 1.4, 2.3])
+def render_observation_and_output(observation, instruction, data):
+    inputs, output = st.columns(2)
+    with inputs:
+        st.subheader("Selected inputs")
+        st.write(instruction)
+        if observation is None:
+            st.info("The selected observation is unavailable.")
+        else:
+            provenance = observation.provenance
+            camera_panels = st.columns(2)
+            for panel, (camera, image) in zip(camera_panels, observation.images.items()):
+                panel.image(image, caption=camera.rsplit(".", 1)[-1].title() + " · recorded")
+            st.caption(
+                f"Episode {provenance.get('episode_index', 0)} / frame {provenance.get('frame_index', 0)}"
+                f" · timestamp {provenance.get('timestamp_seconds', 0):.6f} s"
+                f" · task index {provenance.get('task_index', 0)}"
+            )
+            with st.expander("Recorded task and robot state"):
+                st.write(observation.instruction)
+                st.write(list(observation.state))
+    with output:
+        st.subheader("Measured output")
+        if data is None:
+            st.info("Run inference or open a recorded capture to see the action chunk.")
+        else:
+            manifest = data["manifest"]
+            provenance = data["capture"]["metadata"].get("observation_provenance", {})
+            st.caption(
+                f"Capture {manifest['run_id']} · episode {provenance.get('episode_index', 0)}"
+                f" / frame {provenance.get('frame_index', 0)}"
+            )
+            st.write(manifest["instruction"])
+            actions = data["capture"]["actions"]
+            st.line_chart(
+                {"gripper": [row[-1] for row in actions]},
+                height=185,
+                x_label="Action index within final chunk",
+                y_label="Gripper target (%)",
+            )
+            st.caption(
+                "Predicted SO100 gripper position. Select the final action stage below to see joint angles."
+            )
+
+
+def render_explorer(kind, owner):
+    cols = st.columns([1, 2.3])
     models = list_models(available_only=True)
     cols[0].selectbox(
         "Model",
@@ -548,23 +590,16 @@ def main():
         format_func=lambda key: next(m.display_name for m in models if m.model_id == key),
         key="education_model",
     )
-    mode = cols[1].selectbox("Mode", list(MODES), key="workflow_mode")
-    kind = MODES[mode]
-    scenarios = (
-        [
-            "SO100 · canonical baseline · episode 0 / frame 0",
-            "SO100 · dataset episode/frame exploration",
-        ]
-        if kind != "simulation"
-        else ["LIBERO Spatial · task 0 · readiness check"]
-    )
-    if st.session_state.get("education_scenario") not in scenarios:
-        st.session_state["education_scenario"] = scenarios[0]
-    scenario = cols[2].selectbox("Scenario / environment", scenarios, key="education_scenario")
+    scenarios = [
+        "SO100 · canonical baseline · episode 0 / frame 0",
+        "SO100 · dataset episode/frame exploration",
+    ]
+    scenario = cols[1].selectbox("Scenario", scenarios, key=f"education_scenario_{kind}")
     observation_mode = "canonical"
     observation_ready = True
     episode = frame = 0
-    if kind != "simulation" and scenario == scenarios[1]:
+    selected_observation = None
+    if scenario == scenarios[1]:
         from vla_visualizer.data.so100 import catalog
 
         prepared = catalog()
@@ -586,23 +621,9 @@ def main():
                 selected_observation = dataset_observation(episode, frame)
                 st.session_state["education_observation"] = selected_observation
                 observation_mode = "dataset"
-                images = st.columns(2)
-                for col, (camera, image) in zip(images, selected_observation.images.items()):
-                    col.image(
-                        image,
-                        width="stretch",
-                        caption=f"{camera} · episode {episode} / frame {frame}",
-                    )
-                p = selected_observation.provenance
-                st.caption(
-                    f"Recorded timestamp {p['timestamp_seconds']:.6f}s · task_index {p['task_index']} · Recorded instruction: {selected_observation.instruction}"
-                )
-                st.caption(
-                    "Recorded dataset observations. Predicted actions did not cause these frames. Selection does not run inference. Cameras and state share the dataset frame/timestamp; sensor acquisition synchronization was not independently measured."
-                )
             except Exception as exc:
                 observation_ready = False
-                st.error(str(exc))
+                st.error(present(str(exc)))
         else:
             observation_ready = False
             st.warning(
@@ -610,47 +631,29 @@ def main():
             )
     else:
         st.session_state.pop("education_observation", None)
-    if kind == "simulation":
-        from vla_visualizer.simulation.compatibility import INSTRUCTION
-
-        examples = [("Selected simulator task · readiness required", INSTRUCTION)]
-    else:
-        examples = INSTRUCTION_EXAMPLES if kind == "baseline" else INSTRUCTION_EXAMPLES[:1]
-    instructions = [text for _, text in examples]
-    if st.session_state.get("instruction_example") not in instructions:
-        st.session_state["instruction_example"] = instructions[0]
+    examples = INSTRUCTION_EXAMPLES if kind == "baseline" else INSTRUCTION_EXAMPLES[:1]
+    instructions = [value for _, value in examples]
     prompt, execute = st.columns([3, 1])
     instruction = prompt.selectbox(
         "Instruction example",
         instructions,
-        format_func=lambda text: next(label for label, value in examples if text == value),
-        key="instruction_example",
-    )
-    prompt.write(instruction)
-    owner = st.session_state.setdefault("job_owner", uuid.uuid4().hex)
-    simulation_report = None
-    if kind == "simulation":
-        from vla_visualizer.simulation.compatibility import worker_readiness
-
-        simulation_report = worker_readiness()
-    blocked = not observation_ready or (
-        kind == "simulation" and bool(simulation_report["blockers"])
+        format_func=lambda value: next(label for label, text in examples if value == text),
+        key=f"instruction_example_{kind}",
     )
     if execute.button(
         {
             "baseline": "Run inference with selected instruction",
             "training": "Start tiny training",
-            "simulation": "Start simulation",
         }[kind],
         type="primary",
         width="stretch",
-        disabled=blocked,
+        disabled=not observation_ready,
         key="start_job",
     ):
         try:
             config = JobConfig(
                 kind=kind,
-                instruction=instruction if kind != "simulation" else None,
+                instruction=instruction,
                 device=st.session_state.get("worker_device", "cpu"),
                 seed=int(st.session_state.get("worker_seed", 0)),
                 max_seconds=st.session_state.get("worker_seconds", 300),
@@ -658,12 +661,10 @@ def main():
                 observation_mode=observation_mode,
                 episode_index=episode,
                 frame_index=frame,
-                max_steps=st.session_state.get("worker_sim_steps", 100),
-                action_steps=st.session_state.get("worker_action_steps", 10),
             )
             st.session_state["active_job"] = manager().submit(config, owner)
         except Exception as exc:
-            st.error(str(exc))
+            st.error(present(str(exc)))
     if kind == "baseline":
         if execute.button("Open verified capture", key="saved_evidence", width="stretch"):
             st.session_state["education_run"] = saved_capture()
@@ -679,7 +680,10 @@ def main():
             "SO100 dataset inference. The selected sentence reaches the tokenizer and model. Task success for sentence variations is not verified."
         )
     elif kind == "training":
-        evidence = ROOT / "assets/education/training_capture.json"
+        evidence = ROOT / "assets/education/training_evidence.json"
+        latest = ROOT / "assets/education/training_integrated_evidence.json"
+        if latest.exists():
+            evidence = latest
         if execute.button(
             "Open recorded training experiment",
             key="saved_training",
@@ -690,15 +694,6 @@ def main():
         st.caption(
             "Training uses the original dataset task annotation. Sentence variations are for inference exploration."
         )
-    else:
-        if blocked:
-            st.warning(
-                "Simulator prerequisites are missing. You can still explore the model structure below."
-            )
-        else:
-            st.info(
-                "Required files and packages are present. Actual reset, rendering, policy execution, and stepping are validated by a real run."
-            )
     status = consume_completed(owner)
     if status and (status["kind"] == kind or (kind == "training" and status["kind"] == "evaluate")):
         job_feedback(st.session_state["active_job"], owner)
@@ -713,6 +708,8 @@ def main():
         own = manager().completed(owner, "training")
         choices = [r["run_id"] for r in own]
         if choices:
+            if st.session_state.get("checkpoint_selection") not in choices:
+                st.session_state["checkpoint_selection"] = choices[0]
             selected = st.selectbox(
                 "Saved training checkpoint",
                 choices,
@@ -753,6 +750,13 @@ def main():
                 st.caption(
                     f"Checkpoint SHA256: {data['capture']['metadata']['weight_sha256']} · parent training: {data['capture']['metadata']['parent_training_run_id']}"
                 )
+    if kind == "baseline":
+        render_observation_and_output(
+            selected_observation
+            or (read_observation(sample_path()) if observation_ready else None),
+            instruction,
+            data,
+        )
     if data:
         st.caption("● Saved inference playback · no new model execution")
         if data["manifest"]["instruction"] != instruction:
@@ -771,7 +775,7 @@ def main():
             st.json(data["manifest"], expanded=False)
             st.download_button(
                 "Download capture JSON",
-                (evaluation or st.session_state.get("education_run")).snapshot,
+                (evaluation if kind == "training" else st.session_state["education_run"]).snapshot,
                 file_name="captured_inference.json",
             )
     elif training:
@@ -793,7 +797,7 @@ def main():
         st.caption(
             "Evaluation uses the saved training observation and seed to verify reconstruction. It is not a task-performance test."
         )
-        if st.button("Evaluate saved training checkpoint", key="evaluate_training"):
+        if st.button("Run inference with saved checkpoint", key="evaluate_training"):
             try:
                 parent_config = read_json(
                     manager().directory(st.session_state["training_job"]) / "config.json"
@@ -810,24 +814,12 @@ def main():
                 st.session_state["training_result_view"] = "Checkpoint inference"
                 st.rerun()
             except Exception as exc:
-                st.error(str(exc))
-    if kind == "simulation":
-        st.subheader("Simulator scene")
-        st.info(
-            "No genuine simulator-rendered frames are available yet. Dataset photos and joint-pose playback are not simulator results."
-        )
-        report = simulation_report
-        st.write("Current blocker: " + "; ".join(report["blockers"][:3]))
-        with st.expander("Developer details · simulator compatibility / validation logs"):
-            st.json(report, expanded=False)
-        if (
-            status
-            and status["kind"] == "simulation"
-            and (manager().directory(status["run_id"]) / "rollout.json").exists()
-        ):
-            from vla_visualizer.ui.rollout_viewer import render_rollout
+                st.error(present(str(exc)))
 
-            render_rollout(manager().directory(status["run_id"]))
+
+def worker_settings(owner):
+    for key, default in {"device": "cpu", "seed": 0, "seconds": 300, "training_steps": 2}.items():
+        st.session_state.setdefault("worker_" + key, default)
     with st.expander("Developer settings · workers / resources / checkpoint readiness"):
         import json
 
@@ -860,16 +852,19 @@ def main():
                 st.session_state.pop("education_loaded_job", None)
                 st.rerun()
             except (ValueError, KeyError, PermissionError, FileNotFoundError) as exc:
-                st.error(str(exc))
+                st.error(present(str(exc)))
         imported = st.file_uploader(
             "Import a saved capture JSON", type=["json"], key="capture_import"
         )
         if imported and st.button("Open imported capture", key="open_import"):
             try:
                 st.session_state["education_run"] = load_run(imported.getvalue())
+                from vla_visualizer.ui.learning import go
+
+                go("Explore a Model")
                 st.rerun()
             except ValueError as exc:
-                st.error(str(exc))
+                st.error(present(str(exc)))
         inventory = manager().inventory()
         st.caption(
             f"Recent primary records: {inventory['recent_primary_records']} / {inventory['primary_limit']}"
@@ -878,23 +873,85 @@ def main():
             "Archived results stay accessible; nothing is deleted or moved."
         )
         st.json(inventory, expanded=False)
-        st.selectbox("Worker device", ["cpu", "cuda"], key="worker_device")
-        st.number_input("Seed", 0, 2147483647, value=0, key="worker_seed")
-        st.slider("Job wall-time limit (seconds)", 30, 900, 300, step=30, key="worker_seconds")
-        st.slider("Maximum optimizer steps", 1, 3, 2, key="worker_training_steps")
-        if kind == "simulation":
-            st.slider(
-                "Maximum simulator control steps", 20, 280, 100, step=20, key="worker_sim_steps"
-            )
-            st.selectbox(
-                "Actions executed before replanning",
-                [1, 5, 10, 50],
-                index=2,
-                key="worker_action_steps",
-            )
+        st.selectbox(
+            "Worker device",
+            ["cpu", "cuda"],
+            key=widget_value(st.session_state, "worker_device"),
+            on_change=commit_selection,
+            args=("worker_device",),
+        )
+        st.number_input(
+            "Seed",
+            0,
+            2147483647,
+            key=widget_value(st.session_state, "worker_seed"),
+            on_change=commit_selection,
+            args=("worker_seed",),
+        )
+        st.slider(
+            "Job wall-time limit (seconds)",
+            30,
+            900,
+            step=30,
+            key=widget_value(st.session_state, "worker_seconds"),
+            on_change=commit_selection,
+            args=("worker_seconds",),
+        )
+        st.slider(
+            "Maximum optimizer steps",
+            1,
+            3,
+            key=widget_value(st.session_state, "worker_training_steps"),
+            on_change=commit_selection,
+            args=("worker_training_steps",),
+        )
         from scripts.readiness import readiness
 
-        st.json(readiness(), expanded=False)
+        st.json(present(readiness()), expanded=False)
         st.caption(
             "One model job at a time. The immutable SO100 checkpoint and native normalization are preserved."
         )
+
+
+def main():
+    from vla_visualizer.ui import learning
+    from vla_visualizer.ui.simulation_page import render_simulation
+
+    st.set_page_config(page_title="VLA Model Explorer and Visualizer", page_icon="◈", layout="wide")
+    st.markdown(
+        """<style>.block-container{max-width:1500px;padding-top:1.6rem}
+        [data-testid="stMetric"]{background:#f5f7fc;padding:12px;border-radius:10px}
+        h1{letter-spacing:-.04em}div[data-testid="stVerticalBlock"]{gap:.65rem}</style>""",
+        unsafe_allow_html=True,
+    )
+    owner = st.session_state.setdefault("job_owner", uuid.uuid4().hex)
+    page = learning.navigation()
+    if page == "Start Here":
+        learning.introduction()
+        learning.beginner()
+    elif page == "Explore a Model":
+        st.title(page)
+        st.caption(
+            "Beginner to Intermediate · Trace what the model sees and how it predicts actions."
+        )
+        render_explorer("baseline", owner)
+        learning.next_page("Experiments")
+    elif page == "Simulation":
+        render_simulation(owner)
+        learning.next_page("Experiments")
+    elif page == "Experiments":
+        consume_completed(owner)
+        st.title(page)
+        track = learning.experiment_navigation()
+        if track == "Training and checkpoints":
+            render_explorer("training", owner)
+        else:
+            learning.activity(advanced=track == "Authored experiment")
+    else:
+        learning.developer()
+        worker_settings(owner)
+    job = st.session_state.get("active_job")
+    if page in {"Start Here", "Developer View"} and job:
+        consume_completed(owner)
+        with st.expander("Current job"):
+            job_feedback(job, owner)

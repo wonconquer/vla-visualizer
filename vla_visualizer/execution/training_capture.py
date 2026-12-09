@@ -1,4 +1,4 @@
-"""Capture training activations and gradients; additional probes use only a linear head."""
+"""Real training forward/gradient 요약. 추가 forward는 순수 linear probe에 한정합니다."""
 
 from contextlib import AbstractContextManager
 from dataclasses import asdict
@@ -13,7 +13,7 @@ from vla_visualizer.utils.hooks import SafeForwardHooks, summarize
 
 
 def linear_probe(head, hidden):
-    """Probe a fixed CPU input without changing RNG, training mode, optimizer state or hooks."""
+    """동일 CPU 입력, no_grad. RNG·training flags·optimizer·model hook를 변경하지 않습니다."""
     with torch.no_grad():
         return F.linear(hidden, head.weight.detach().cpu(), head.bias.detach().cpu()).detach()
 

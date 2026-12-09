@@ -6,7 +6,7 @@ import signal
 import sys
 import time
 
-from vla_visualizer.config import cache_dir, sample_path
+from vla_visualizer.config import cache_dir, model_downloads_enabled, sample_path
 from vla_visualizer.execution.jobs import atomic_json, read_json
 
 
@@ -44,6 +44,7 @@ def baseline(directory: Path, config: dict) -> None:
                 device=config["device"],
                 seed=config["seed"],
                 cache_dir=str(cache_dir()),
+                local_files_only=not model_downloads_enabled(),
             ),
         )
         if config.get("observation_mode") == "dataset":
@@ -72,9 +73,11 @@ def baseline(directory: Path, config: dict) -> None:
             "smolvla", observation, CaptureOptions(enabled=True, extended=True)
         )
         payload = asdict(result)
-        payload["metadata"]["job_run_id"] = directory.name
+        payload["metadata"]["job_run_id"] = config.get("parent_job_run_id", directory.name)
+        if config.get("parent_job_run_id"):
+            payload["metadata"]["experiment_role"] = directory.name
         atomic_json(directory / "result.json", payload)
-        replay = make_run(result, runner.get_inspection_spec("smolvla"), observation)
+        replay = make_run(payload, runner.get_inspection_spec("smolvla"), observation)
         (directory / "replay.json").write_text(replay.snapshot)
         atomic_json(
             directory / "links.json",
@@ -116,6 +119,11 @@ def main(directory: Path) -> int:
             versions[name] = importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:
             versions[name] = None
+    active_cache = cache_dir()
+    if config["kind"] == "simulation":
+        from vla_visualizer.simulation.compatibility import model_cache
+
+        active_cache = model_cache()
     atomic_json(
         directory / "runtime.json",
         {
@@ -123,7 +131,7 @@ def main(directory: Path) -> int:
             "pid": os.getpid(),
             "versions": versions,
             "requested_device": config["device"],
-            "model_cache": str(cache_dir()),
+            "model_cache": str(active_cache),
             "output_directory": str(directory),
             "render_backend": os.environ.get("MUJOCO_GL"),
         },
@@ -131,6 +139,10 @@ def main(directory: Path) -> int:
     try:
         if config["kind"] == "baseline":
             baseline(directory, config)
+        elif config["kind"] == "experiment":
+            from vla_visualizer.execution.experiment import execute
+
+            execute(directory, config, baseline, progress)
         elif config["kind"] == "simulation":
             from vla_visualizer.simulation.rollout import run_rollout
 

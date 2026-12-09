@@ -1,4 +1,4 @@
-"""Track replay position separately from recorded module invocation order."""
+"""교육용 위치와 실제 module 호출 순서를 구분하는 CPU replay 상태 전이."""
 
 LOOP_PHASES = (
     "action_state",

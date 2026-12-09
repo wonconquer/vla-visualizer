@@ -2,7 +2,6 @@
 
 import argparse
 import importlib.metadata as metadata
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -10,20 +9,63 @@ import subprocess
 import sys
 import traceback
 
-from vla_visualizer.config import ROOT, cache_dir
-from vla_visualizer.execution.jobs import atomic_json
+from vla_visualizer.config import ROOT
+from vla_visualizer.simulation.compatibility import REQUIRED_VERSIONS, model_cache as cache_dir
+from vla_visualizer.execution.jobs import atomic_json, model_lease
+
+
+def reset_scene(output):
+    """Run only the genuine environment reset in the selected simulator interpreter."""
+    from PIL import Image
+    from vla_visualizer.simulation.environment import LiberoEnvironment, scene_rgb
+
+    environment = LiberoEnvironment()
+    try:
+        observation, _ = environment.reset(seed=0)
+        pixels = observation["pixels"]
+        for camera in ("image", "image2"):
+            rgb = pixels[camera]
+            if rgb.shape != (256, 256, 3) or rgb.dtype.name != "uint8" or rgb.max() == rgb.min():
+                raise ValueError(f"Invalid genuine RGB observation from {camera}")
+        path = output / "first_scene.png"
+        Image.fromarray(scene_rgb(observation)).save(path)
+        atomic_json(
+            output / "first_scene.json",
+            {
+                "suite": "libero_spatial",
+                "task_id": 0,
+                "seed": 0,
+                "source": "agentview after official reset and settling",
+                "backend": os.environ.get("MUJOCO_GL"),
+                "camera_shapes": {name: list(image.shape) for name, image in pixels.items()},
+                "controller": environment.controller_metadata,
+                "file": path.name,
+            },
+        )
+    finally:
+        environment.close()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--output", type=Path, default=ROOT / "outputs/integration/simulation"
+        "--output", type=Path, default=ROOT / "outputs/phase5_integrated/simulation"
     )
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument(
+        "--reset-only",
+        action="store_true",
+        help="Save the genuine first task frame without loading a policy",
+    )
+    parser.add_argument("--reset-child", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     rollout = None
     args.output.mkdir(parents=True, exist_ok=True)
-    required = {"lerobot": "0.6.1", "hf-libero": "0.1.4", "robosuite": "1.4.0", "mujoco": "3.3.7"}
+    if args.reset_child:
+        with model_lease():
+            reset_scene(args.output)
+        return 0
+    required = REQUIRED_VERSIONS
     versions = {}
     for name in required:
         try:
@@ -50,7 +92,7 @@ def main():
     command = [
         sys.executable,
         "-c",
-        'import lerobot; import libero.libero; import robosuite; import mujoco; print("imports OK")',
+        'from vla_visualizer.simulation.environment import import_libero; import_libero(); import lerobot.envs.libero; import robosuite; import mujoco; print("imports OK")',
     ]
     result = subprocess.run(command, capture_output=True, text=True, timeout=20)
     (args.output / "A_dependency.log").write_text(result.stdout + result.stderr)
@@ -64,7 +106,7 @@ def main():
     from vla_visualizer.simulation.compatibility import preflight, assets_dir, REVISION
 
     report = preflight()
-    manifest = assets_dir() / "task_assets.json"
+    manifest = assets_dir() / "phase5_asset_manifest.json"
     assets_verified = False
     asset_error = None
     if manifest.is_file():
@@ -79,7 +121,6 @@ def main():
         "status": "PASS" if assets_verified else "FAIL",
         "asset_manifest_exists": manifest.is_file(),
         "asset_manifest": str(manifest),
-        "initial_state_package_available": importlib.util.find_spec("libero") is not None,
         "hash_verification_error": asset_error,
     }
     snapshot = cache_dir() / "models--lerobot--smolvla_libero" / "snapshots" / REVISION
@@ -116,7 +157,43 @@ def main():
             "reason": "The backend probe is separate from a genuine initial task scene.",
             "backend_probe": backend_probe,
         }
-        if not report["blockers"] and render.returncode == 0:
+        if (
+            stages["A_dependency"]["status"] == "PASS"
+            and assets_verified
+            and render.returncode == 0
+        ):
+            backend = (
+                os.environ.get("MUJOCO_GL")
+                or json.loads((args.output / "render_probe.json").read_text())["selected_backend"]
+            )
+            reset = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "scripts.simulation_diagnostics",
+                    "--reset-child",
+                    "--output",
+                    str(args.output),
+                ],
+                env={**os.environ, "MUJOCO_GL": backend, "PYOPENGL_PLATFORM": backend},
+                capture_output=True,
+                text=True,
+                timeout=90,
+                cwd=ROOT,
+            )
+            (args.output / "C_reset.log").write_text(reset.stdout + reset.stderr)
+            stages["C_reset"] = {
+                "status": "PASS" if reset.returncode == 0 else "FAIL",
+                "log": str(args.output / "C_reset.log"),
+            }
+            if reset.returncode == 0:
+                stages["D_render"].update(status="PASS", file=str(args.output / "first_scene.png"))
+                stages["D_render"].pop("reason")
+        if (
+            not args.reset_only
+            and not report["blockers"]
+            and stages["D_render"]["status"] == "PASS"
+        ):
             # Only the existing bounded real worker can establish C/F/G/H/I/J.
             from vla_visualizer.simulation.rollout import run_rollout
             import uuid
@@ -125,16 +202,17 @@ def main():
             directory.mkdir()
             atomic_json(directory / "config.json", {"kind": "simulation"})
             try:
-                run_rollout(
-                    directory,
-                    {
-                        "device": "cpu",
-                        "seed": 0,
-                        "max_steps": 20,
-                        "action_steps": 10,
-                        "max_seconds": 300,
-                    },
-                )
+                with model_lease():
+                    run_rollout(
+                        directory,
+                        {
+                            "device": "cpu",
+                            "seed": 0,
+                            "max_steps": 20,
+                            "action_steps": 10,
+                            "max_seconds": 300,
+                        },
+                    )
                 rollout = json.loads((directory / "rollout.json").read_text())
             except Exception:
                 (directory / "traceback.log").write_text(traceback.format_exc())
@@ -176,7 +254,8 @@ def main():
     }
     atomic_json(args.output / "stages.json", output)
     print(json.dumps(output, ensure_ascii=False))
-    return 0 if output["integration_verified"] or (args.quick and ready) else 2
+    reset_passed = args.reset_only and stages["D_render"]["status"] == "PASS"
+    return 0 if output["integration_verified"] or reset_passed or (args.quick and ready) else 2
 
 
 if __name__ == "__main__":

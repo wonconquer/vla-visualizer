@@ -1,6 +1,6 @@
-"""Render captured summaries without running the model or reconstructing tensors."""
+"""실제 capture 요약의 학생용 표현. 모델 실행이나 tensor 복원을 하지 않습니다."""
 
-from copy import deepcopy
+from vla_visualizer.ui.presentation import present
 
 import base64
 from html import escape
@@ -53,7 +53,7 @@ def thumb(data, camera):
 
 
 def pipeline_visuals(data, instruction, flow_step=0):
-    """Describe unavailable stages without inventing numerical representations."""
+    """미측정 상태에는 text/예상 구조만 제공하며 숫자 배열을 만들지 않습니다."""
     if data is None:
         return {
             "instruction": {"text": instruction},
@@ -96,11 +96,11 @@ def pipeline_visuals(data, instruction, flow_step=0):
         result[key] = {"shape": shape(value), "norms": value.get("token_norms", [])}
     from vla_visualizer.ui.pipeline_evidence import enrich
 
-    return deepcopy(enrich(data, result, flow_step))
+    return present(enrich(data, result, flow_step))
 
 
 def norm_grid_html(summary, layout, connector=False):
-    """Build a grid only when row-major geometry and all token indices are verified."""
+    """검증된 row-major geometry와 빠짐없는 실제 token index가 있을 때만 grid 생성."""
     grid = layout.get("connector_grid" if connector else "patch_grid")
     if (
         not grid
@@ -134,9 +134,9 @@ def render_norm(summary, label):
     st.caption(f"{label} · Measured shape {shape(summary)}")
     if summary.get("token_norms"):
         st.line_chart(
-            {"token index": summary["token_indices"], "L2 norm": summary["token_norms"]},
+            {"token index": summary["token_indices"], "Token L2 norm": summary["token_norms"]},
             x="token index",
-            y="L2 norm",
+            y="Token L2 norm",
             height=160,
         )
     cols = st.columns(3)
@@ -389,7 +389,13 @@ def render_stage(data, stage, flow_step=0, action_index=0):
         rows = [
             {"action index": i, **dict(zip(names, row))} for i, row in enumerate(capture["actions"])
         ]
-        st.line_chart(rows, x="action index", y=names, height=230)
+        joint_panel, gripper_panel = st.columns(2)
+        joint_panel.line_chart(
+            rows, x="action index", y=names[:5], y_label="Calibrated degrees", height=230
+        )
+        gripper_panel.line_chart(
+            rows, x="action index", y=[names[5]], y_label="Calibrated gripper percent", height=230
+        )
         cols = st.columns(3)
         for i, (name, value) in enumerate(zip(names, capture["actions"][action_index])):
             cols[i % 3].metric(name, f"{value:.3f}", help=spec["joint_units"][i])
@@ -401,7 +407,7 @@ def render_stage(data, stage, flow_step=0, action_index=0):
         )
         records = select_records(capture, ["normalized_action_chunk", "action_postprocessing"])
     with st.expander("Developer details · record / module / tensor statistics"):
-        st.json(deepcopy(records), expanded=False)
+        st.json(present(records), expanded=False)
 
 
 def component_preview_html(args):

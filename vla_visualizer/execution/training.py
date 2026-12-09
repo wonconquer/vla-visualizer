@@ -39,11 +39,17 @@ def availability() -> dict:
 
 def load_base(config):
     from vla_visualizer.adapters.smolvla import SmolVLAAdapter
+    from vla_visualizer.config import model_downloads_enabled
     from vla_visualizer.contracts import LoadOptions
 
     adapter = SmolVLAAdapter()
     adapter.load(
-        LoadOptions(device=config["device"], seed=config["seed"], cache_dir=str(cache_dir()))
+        LoadOptions(
+            device=config["device"],
+            seed=config["seed"],
+            cache_dir=str(cache_dir()),
+            local_files_only=not model_downloads_enabled(),
+        )
     )
     return adapter
 

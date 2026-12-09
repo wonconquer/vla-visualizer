@@ -63,7 +63,7 @@ def run_rollout(directory: Path, config: dict):
         )
     import numpy as np
     from PIL import Image
-    from vla_visualizer.simulation.environment import LiberoEnvironment
+    from vla_visualizer.simulation.environment import LiberoEnvironment, scene_rgb
     from vla_visualizer.simulation.policy import LiberoPolicy
 
     (directory / "frames").mkdir()
@@ -81,6 +81,7 @@ def run_rollout(directory: Path, config: dict):
         "seed": config["seed"],
         "instruction": INSTRUCTION,
         "versions": report["versions"],
+        "render_backend": os.environ["MUJOCO_GL"],
         "control_hz": 20,
         "warmup_steps": 10,
         "replan_actions": config["action_steps"],
@@ -112,9 +113,7 @@ def run_rollout(directory: Path, config: dict):
         sim_start = environment.simulator_time()
         current_stage = "D_render"
         initial = "frames/initial_scene.png"
-        Image.fromarray(np.ascontiguousarray(observation["pixels"]["image"][::-1, ::-1])).save(
-            directory / initial
-        )
+        Image.fromarray(scene_rgb(observation)).save(directory / initial)
         record["frames"].append({"file": initial, "control_step": 0, "simulator_time": sim_start})
         mark("D_render", "PASS", file=initial, backend=os.environ["MUJOCO_GL"])
         record["controller"] = environment.controller_metadata
@@ -234,12 +233,16 @@ def run_rollout(directory: Path, config: dict):
                 record["steps"].append(step)
                 # Same agentview camera as policy input, native orientation correction.
                 # Every second control step: bounded 10 fps display at 20 Hz control.
-                if total == 1 or total % 2 == 0 or terminated or truncated:
+                if (
+                    total == 1
+                    or total % 2 == 0
+                    or total == config["max_steps"]
+                    or terminated
+                    or truncated
+                ):
                     filename = f"frames/scene_{total:04d}.png"
                     tick = time.monotonic()
-                    Image.fromarray(
-                        np.ascontiguousarray(observation["pixels"]["image"][::-1, ::-1])
-                    ).save(directory / filename)
+                    Image.fromarray(scene_rgb(observation)).save(directory / filename)
                     record["frames"].append(
                         {
                             "file": filename,

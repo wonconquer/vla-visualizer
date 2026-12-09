@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from vla_visualizer.config import ROOT, bounded_setting
+from vla_visualizer.config import ROOT, bounded_setting, model_downloads_enabled
 from vla_visualizer.execution.jobs import atomic_json, read_json
 
 
@@ -44,8 +44,11 @@ def supervise(directory: Path, python: str) -> None:
         "HF_HUB_DISABLE_TELEMETRY": "1",
         "TOKENIZERS_PARALLELISM": "false",
         "PYTHONDONTWRITEBYTECODE": "1",
-        "HF_HUB_OFFLINE": "1",
+        "HF_HUB_OFFLINE": "0" if model_downloads_enabled() else "1",
         "TRANSFORMERS_OFFLINE": "1",
+        "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1",
+        "HF_HUB_ETAG_TIMEOUT": "10",
+        "HF_HUB_DOWNLOAD_TIMEOUT": "30",
         "WANDB_MODE": "disabled",
         "OMP_NUM_THREADS": "8",
         "MKL_NUM_THREADS": "8",

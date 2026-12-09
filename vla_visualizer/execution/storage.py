@@ -1,4 +1,4 @@
-"""Check checkpoint, replay and media budgets without deleting existing results."""
+"""Checkpoint/replay/media 예산. 기존 결과를 삭제하지 않고 다음 작업만 사전 검사합니다."""
 
 import os
 import shutil

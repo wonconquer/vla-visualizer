@@ -71,6 +71,7 @@ class JobConfig:
     batch_size: int = 1
     checkpoint_job: str | None = None
     instruction: str | None = None
+    comparison_instruction: str | None = None
     observation_mode: str = "canonical"
     episode_index: int = 0
     frame_index: int = 0
@@ -84,11 +85,21 @@ class JobConfig:
             raise ValueError("Invalid dataset observation selection.")
         from vla_visualizer.adapters.education_catalog import validate_instruction
 
-        if self.kind != "simulation":
+        if self.kind == "experiment":
+            from vla_visualizer.adapters.education_catalog import CANONICAL_INSTRUCTION
+
+            if self.instruction != CANONICAL_INSTRUCTION or self.comparison_instruction is None:
+                raise ValueError(
+                    "A matched experiment needs the canonical baseline and an authored variation."
+                )
+            validate_instruction(self.comparison_instruction, "baseline")
+        elif self.kind != "simulation":
             validate_instruction(self.instruction, self.kind)
         elif self.instruction is not None:
             raise ValueError("The simulation instruction comes from the selected task definition.")
-        if self.kind not in {"baseline", "simulation", "training", "evaluate"}:
+        if self.kind != "experiment" and self.comparison_instruction is not None:
+            raise ValueError("Comparison instructions belong only to matched experiments.")
+        if self.kind not in {"baseline", "simulation", "training", "evaluate", "experiment"}:
             raise ValueError("Unsupported job kind.")
         if self.device not in {"cpu", "cuda"} or not 0 <= self.seed <= 2147483647:
             raise ValueError("Invalid device or seed.")
@@ -102,6 +113,8 @@ class JobConfig:
             )
         if self.kind == "evaluate" and not self.checkpoint_job:
             raise ValueError("A parent training job ID is required for evaluation.")
+        if self.checkpoint_job and self.kind != "evaluate":
+            raise ValueError("Use an evaluation job for inference with a saved checkpoint.")
 
 
 class JobManager:

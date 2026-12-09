@@ -1,4 +1,4 @@
-"""Read SO100 v2.1 episodes without migrating the source dataset."""
+"""SO100 v2.1을 in-place migration 없이 episode 단위로 탐색합니다."""
 
 from io import BytesIO
 import json

@@ -1,134 +1,80 @@
 # VLA Model Explorer and Visualizer
 
-Interactive Inspection and Inference Replay with SmolVLA
+An interactive lab for following recorded images, instructions, and robot state
+through SmolVLA, from token representations to a 50-action chunk. Lessons include
+a real captured inference loop and a matched instruction comparison.
 
-A local Streamlit application for inspecting how camera images, an instruction,
-and robot state become an action chunk in SmolVLA. This repository contains the
-ECE525 course project, tests, and a small recorded example for review.
+## Streamlit Community Cloud
 
-The viewer connects a source-checked architecture diagram to actual captured
-tensors. It supports both information-flow and recorded-invocation views,
-token-level summaries, all ten recorded flow iterations, and final action plots.
-Replay reads a completed capture; navigation and playback do not run inference.
+The app entry point is `app.py` at the repository root. Use `wonconquer/vla-visualizer`
+on `main`, Python 3.12, and public visibility. For setup and verification,
+see [Community Cloud deployment](docs/COMMUNITY_CLOUD.md).
 
-## Quick start
+The CPU requirements are in `requirements.txt`. The local CUDA lock remains in
+`requirements.lock.txt`. The starter lessons and bundled captures open before
+weights are downloaded. Model jobs can fetch their pinned public model files
+when launched.
 
-Use Linux x86_64 and Python 3.12. The pinned PyTorch wheel can run on CPU.
+## Run the application
+
+Use Linux x86_64 and Python 3.12. Work from this project directory. On a new machine:
 
 ```bash
-git clone https://github.com/wonconquer/vla-visualizer.git
-cd vla-visualizer
 python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install --no-cache-dir pip==26.2.1 setuptools==81.0.0 wheel==0.46.3 packaging==25.0
-python -m pip install --no-cache-dir --no-build-isolation --require-hashes -r requirements.lock.txt
-python -m pip check
-python -m scripts.serve
+.venv/bin/python -m pip install --no-cache-dir pip==26.2.1 setuptools==81.0.0 wheel==0.46.3 packaging==25.0
+.venv/bin/python -m pip install --no-cache-dir --no-build-isolation --require-hashes -r requirements.lock.txt
+.venv/bin/python -m pip check
+.venv/bin/streamlit run app.py
 ```
 
-Open **http://127.0.0.1:7860**. For a remote development machine, forward port
-7860 over your existing SSH or VS Code connection.
+Do not overwrite an existing environment. Fresh installation in the restricted tool environment
+has not been revalidated. The existing pinned environment can run on CPU; no Docker or GPU is
+required for saved playback. Open the URL printed by Streamlit.
 
-Select **Open recorded 10-iteration loop** to explore the included real capture.
-This requires Python packages but no model weights, GPU, or dataset download.
-Choose a stage or recorded invocation, use Play/Pause, and inspect token norms,
-state transformations, flow updates, and the final 50-action chunk.
+Choose **Open recorded 10-iteration loop** to view real saved evidence without downloading
+weights. Hover/focus shows a compact preview, while click/Enter pins the representation.
+**Information flow** is different from **Recorded invocation order**; animation speed is educational.
 
-The environment lock targets the platform above. Fresh installation on other
-platforms has not been validated. `requirements.txt` lists direct runtime
-dependencies; the full lock also includes development tools.
-
-## Run pretrained inference
+## Prepare actual inference
 
 ```bash
-python -m scripts.prepare_models baseline --allow-download \
-  --output outputs/model_preparation.json
-python -m scripts.job baseline --device cpu --seed 0 --seconds 300
+.venv/bin/python -m scripts.prepare_models baseline --allow-download --output outputs/model_preparation.json
+.venv/bin/python -m scripts.job baseline
+# Optional: only the first two dataset episodes and their two camera videos
+.venv/bin/python -m scripts.prepare_so100 --episodes 0 1 --allow-download
 ```
 
-Preparation downloads approximately 907 MB of policy files plus the required
-tokenizer/configuration. Workers then run cache-only. In the UI, **Run inference
-with selected instruction** starts an explicit worker job. One model worker is
-admitted at a time. Completed captures remain available after the worker exits.
+Downloads use immutable revisions and repository-relative caches. Set `VLA_DOWNLOAD_MODELS=0` to keep jobs cache-only.
+Dataset frame exploration requires an AV1-capable `ffmpeg` binary. Scenario/Instruction changes
+and replay controls do not submit model jobs.
 
-| Component | Pinned configuration |
-| --- | --- |
-| Policy | `Zekai-Chen/smolvla_so100_pickplace_ft_2cam` |
-| Policy revision | `77172eaffe82c0897945607bfe818b5b164eb57e` |
-| Dataset | `lerobot/svla_so100_pickplace` |
-| Dataset revision | `87169e502b742f989b96c952bff7af55e248d467` |
-| Runtime | LeRobot 0.6.1, Transformers 5.4.0, PyTorch 2.10.0+cu126 |
-| Included observation | Episode 0, frame 0, timestamp 0, task index 0 |
-| Instruction | `Pick up the cube and place it in the box.` |
-| Native action chunk | `[1, 50, 6]` |
-
-Top and wrist observations map to `camera1` and `camera2`. State and action order
-is shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll, gripper.
-State contains measured positions; actions are absolute target positions in the
-pinned dataset's legacy calibrated coordinates. See [data provenance](docs/DATA.md).
-
-## Optional dataset exploration and training
-
-Frame exploration requires an AV1-capable `ffmpeg` executable.
+## Training and checkpoint evaluation
 
 ```bash
-# Prepare only the selected episodes, not the full dataset.
-python -m scripts.prepare_so100 --episodes 0 1 --allow-download
-
-# Two optimizer steps on the output projection only.
-python -m scripts.job training --training-steps 2 --device cpu --seconds 300 \
-  --receipt outputs/training_receipt.json
+.venv/bin/python -m scripts.job training --training-steps 2 --receipt outputs/training_receipt.json
 ```
 
-In the UI, Training mode exposes the recorded training experiment and evaluation
-of the current session's saved checkpoint. A delta references the immutable
-pretrained base; it is not a standalone model. The experiment does not establish
-improved task performance. Session receipts contain private access capabilities
-and should stay outside version control.
+The experiment trains only the output projection, using native conditional flow matching and
+actual recorded targets. A small delta references the immutable base; it is not a standalone
+model and does not demonstrate improved performance. Use **Training → Saved training checkpoint
+→ Run inference with saved checkpoint** in the same UI session. Save the private session receipt
+to reopen results after a restart. CLI evaluation commands are in the current launch guide.
 
-## Validation
+One model job runs at a time. The recent primary-record window defaults to 20; evaluation retention defaults
+to 60 with at most 3 attempts per checkpoint. Identical pending/completed evaluations are reused.
+Older finished primary records are logically archived as new work is admitted; their paths,
+checkpoints, playback and exports remain accessible. All retained records, including logical
+archives, have a separate default limit of 200. The 4 GiB byte limit remains in force.
+No artifact is automatically deleted or relocated.
+
+## Tests and remaining work
 
 ```bash
-python -m pytest -q
-python -m ruff check app.py app_baseline.py vla_visualizer scripts tests
-python -m compileall -q app.py app_baseline.py vla_visualizer scripts tests
-
-# Requires the prepared model cache; no model downloads occur in this test.
-ECE525_REAL_SMOKE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
-  ECE525_VALIDATION_DIR=outputs/real_validation \
-  python -m pytest -q tests/test_real_smolvla.py tests/test_real_inspection.py \
-  tests/test_real_viewer.py
+.venv/bin/python -m pytest -q
+.venv/bin/python -m ruff check vla_visualizer scripts tests
+.venv/bin/python -m scripts.simulation_diagnostics --output outputs/simulation_diagnostics
 ```
 
-See [testing](docs/TESTING.md) and [architecture](docs/ARCHITECTURE.md) for details.
-
-## Repository layout
-
-| Path | Purpose |
-| --- | --- |
-| `app.py` | Main Streamlit entry point |
-| `vla_visualizer/adapters/` | Model-specific loading, inspection, and normalization guards |
-| `vla_visualizer/inference/` | Inference runner and immutable replay validation |
-| `vla_visualizer/execution/` | Worker jobs, cancellation, resource bounds, and checkpoints |
-| `vla_visualizer/ui/` | Stage panels, playback state, and pipeline component |
-| `assets/` | Small real observations, captured inference, and recorded training summaries |
-| `scripts/` | Launch, preparation, and validation commands |
-| `tests/` | Unit, UI, and opt-in real-model tests |
-| `app_baseline.py` | Minimal inference UI used by regression tests |
-
-Model weights, full datasets, environments, private receipts, and generated job
-artifacts are excluded. Dataset and model credits are in [THIRD_PARTY.md](THIRD_PARTY.md).
-
-## Limitations
-
-- Genuine attention probabilities are not returned by the verified path. Norms
-  are representation magnitudes, not attention, saliency, or confidence.
-- Playback speed is explanatory, not measured stage latency.
-- Most hidden tensors are summarized; only bounded token channels are retained.
-- Simulation code is experimental. LIBERO reset/render/closed-loop execution
-  has not passed integration validation and is disabled when prerequisites fail.
-- Browser pixel layout and pointer-event acceptance remain unverified. Streamlit
-  AppTest covers server-side behavior, not a graphical browser.
-- Predicted actions were not executed on a robot. Inference success is not task success.
-
-The repository is public source for review; it does not publish a hosted app.
+Actual model and browser checks are opt-in. Read the launch guide for exact commands and evidence
+scopes. Simulator integration is not considered complete until a genuine closed-loop run and
+rendered video are produced. No public deployment or cloud resource creation occurred.

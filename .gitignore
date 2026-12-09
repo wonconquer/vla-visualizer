@@ -20,3 +20,5 @@ checkpoints/
 *.receipt.json
 receipt.json
 .DS_Store
+*_receipt.json
+*.zip.sha256

@@ -1,4 +1,4 @@
-"""Connect glyphs to CPU capture records without inference or hook registration."""
+"""Glyph를 CPU capture record에 연결합니다. 추론·hook 등록을 호출하지 않습니다."""
 
 from math import sqrt
 from vla_visualizer.inference.replay import select_records, language_rows

@@ -1,4 +1,4 @@
-"""Exercise UI selection through worker inference and replay; browser acceptance is separate."""
+"""실제 UI 선택→worker→tokenizer→모델→replay. Browser 시각 수용 검증은 별도입니다."""
 
 import os
 import time
@@ -11,21 +11,22 @@ from vla_visualizer.config import ROOT
 
 @pytest.mark.integration
 @pytest.mark.skipif(
-    os.environ.get("ECE525_INTEGRATED_REAL") != "1", reason="Requires the pinned model cache"
+    os.environ.get("ECE525_INTEGRATED_REAL") != "1", reason="실제 pinned model/cache 필요"
 )
 def test_actual_ui_selection_and_replay(monkeypatch):
     from vla_visualizer.execution.jobs import TERMINAL, read_json, atomic_json
     from vla_visualizer.ui.workflow import manager
     from vla_visualizer.inference.replay import select_records
 
-    destination = ROOT / "outputs/integration/ui_jobs"
+    destination = ROOT / "outputs/phase5_integrated/ui_jobs"
     monkeypatch.setenv("VLA_ARTIFACT_DIR", str(destination))
     manager.clear()
     app = AppTest.from_file(ROOT / "app.py", default_timeout=45).run()
-    app.selectbox(key="education_scenario").select("SO100 · dataset episode/frame exploration").run()
+    app.radio(key="_learning_page").set_value("Explore a Model").run()
+    app.selectbox(key="education_scenario_baseline").select("SO100 · dataset episode/frame exploration").run()
     app.slider(key="dataset_frame").set_value(120).run()
     instruction = "Move the cube into the box."
-    app.selectbox(key="instruction_example").select(instruction).run()
+    app.selectbox(key="instruction_example_baseline").select(instruction).run()
     app.button(key="start_job").click().run()
     assert not app.exception
     job = app.session_state["active_job"]
@@ -73,14 +74,15 @@ def test_actual_ui_selection_and_replay(monkeypatch):
     app.button(key="edu_pause").click().run()
     assert app.session_state["education_run"].snapshot == snapshot
     assert len(list(destination.glob("*/status.json"))) == count
-    app.selectbox(key="workflow_mode").select("Training").run()
+    app.radio(key="_learning_page").set_value("Experiments").run()
+    app.radio(key="_experiment_track").set_value("Training and checkpoints").run()
     app.button(key="saved_training").click().run()
     for stage in ["forward", "objective", "loss", "backward", "update", "next"]:
         app.selectbox(key="_edu_stage").select(stage).run()
         assert not app.exception
     assert app.session_state["education_training"]["result"]["frozen_parameters_preserved"]
     atomic_json(
-        ROOT / "outputs/integration/actual_ui_validation.json",
+        ROOT / "outputs/phase5_integrated/actual_ui_validation.json",
         {
             "status": "PASS_REAL_WORKER_AND_APPTEST_ONLY",
             "job_run_id": job,
@@ -92,7 +94,7 @@ def test_actual_ui_selection_and_replay(monkeypatch):
             "replay_additional_jobs": 0,
             "snapshot_unchanged": True,
             "training_stages_rendered": 6,
-            "browser_acceptance": "BLOCKED; AppTest is not browser visual acceptance",
+            "browser_acceptance": "BLOCKED; AppTest를 browser 증거로 대체하지 않음",
         },
     )
     manager.clear()

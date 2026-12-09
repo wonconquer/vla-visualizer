@@ -1,6 +1,6 @@
-"""Display measured training events separately from explanatory stages."""
+"""측정 training event와 개념적 학습 순서를 구분하는 학생용 화면."""
 
-from copy import deepcopy
+from vla_visualizer.ui.presentation import present
 
 import streamlit as st
 
@@ -24,6 +24,7 @@ def render_training(record, phase):
     st.write(
         "A training forward predicts velocity once at a sampled time. The iterative generation loop is an inference path."
     )
+    st.caption('Native training processes prefix and action/time suffix jointly with use_cache=False. Cached-prefix reuse belongs to inference.')
     st.caption('Native training processes prefix and action/time suffix jointly with use_cache=False. Cached-prefix reuse belongs to inference.')
     if record is None:
         st.info(
@@ -190,4 +191,4 @@ def render_training(record, phase):
         st.write(f"Recorded step: {row['optimizer_step']} / {len(metrics)} step")
         st.caption("Playback explores saved steps; it does not rerun the optimizer.")
     with st.expander("Developer details · training objective / record / modules"):
-        st.json(deepcopy({"audit": record["audit"], "event": event, "metric": row}), expanded=False)
+        st.json(present({"audit": record["audit"], "event": event, "metric": row}), expanded=False)
