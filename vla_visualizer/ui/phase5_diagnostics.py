@@ -21,6 +21,17 @@ def render_rollout(directory: Path):
     st.caption(
         f"Saved replay · Original run {record['run_id']} · {record['suite']} task {record['task_id']}"
     )
+    if record.get("instruction"):
+        st.write("**Instruction sent to the policy**", record["instruction"])
+        from vla_visualizer.simulation.tasks import TASKS
+
+        task = TASKS.get(record["task_id"])
+        goal = record.get("goal_instruction") or (task.instruction if task else None)
+        if goal:
+            st.caption(f"Benchmark goal · {goal}")
+        config = read_json(directory / "config.json") if (directory / "config.json").is_file() else {}
+        checkpoint = config.get("checkpoint_job")
+        st.caption("Policy · " + (f"Trained LIBERO checkpoint {checkpoint[:12]}" if checkpoint else "Pretrained SmolVLA · LIBERO"))
     st.caption(
         f"Executed control steps: {record.get('control_steps', len(record.get('steps', [])))}"
         f" · Stop reason: {record['termination'].replace('_', ' ')}"
@@ -83,7 +94,7 @@ def render_rollout(directory: Path):
             "Display position, control/physics step, inference request, and flow iteration are separate indices."
         )
     if not record["requests"]:
-        return
+        return record
     index = st.selectbox(
         "Inference request index", range(len(record["requests"])), key=f"request_{directory.name}"
     )
@@ -144,3 +155,4 @@ def render_rollout(directory: Path):
         )
     with st.expander("State / normalization / step / time links"):
         st.json(present(request))
+    return record

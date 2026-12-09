@@ -6,7 +6,9 @@ import streamlit as st
 
 from vla_visualizer.config import bounded_setting
 from vla_visualizer.execution.jobs import JobConfig, TERMINAL
-from vla_visualizer.simulation.compatibility import INSTRUCTION, MODEL, worker_readiness
+from vla_visualizer.simulation.compatibility import MODEL, worker_readiness
+from vla_visualizer.simulation.tasks import resolve_instruction
+from vla_visualizer.ui.libero_activity import REPLAN_LABELS, _copy, render_comparison, task_editor
 from vla_visualizer.ui.phase5_diagnostics import render_rollout
 from vla_visualizer.ui.presentation import present
 from vla_visualizer.ui.workflow import consume_completed, job_feedback, manager
@@ -21,7 +23,15 @@ def render_simulation(owner):
     status = consume_completed(owner)
     with controls.container(border=True):
         st.subheader("LIBERO Spatial", anchor=False)
-        st.write("**Task 0** · " + INSTRUCTION.capitalize() + ".")
+        checkpoints = [row["run_id"] for row in manager().completed(owner, "libero_training")]
+        draft = task_editor("simulation", checkpoints)
+        task_id = draft["simulation_task_id"]
+        try:
+            draft["instruction"] = resolve_instruction(task_id, draft["instruction"])
+            valid_instruction = True
+        except ValueError as exc:
+            valid_instruction = False
+            st.warning(str(exc))
         st.caption("Policy: " + MODEL)
         if (
             st.session_state.get("worker_device", "cpu") == "cpu"
@@ -39,8 +49,12 @@ def render_simulation(owner):
             else None
         )
         refresh = terminal_run and st.session_state.get("simulation_checked_run") != terminal_run
-        if check.button("Recheck", key="recheck_simulation") or report is None or refresh:
-            report = st.session_state["simulation_readiness"] = worker_readiness()
+        task_changed = st.session_state.get("simulation_checked_task", 0) != task_id
+        if check.button("Recheck", key="recheck_simulation") or report is None or refresh or task_changed:
+            report = st.session_state["simulation_readiness"] = (
+                worker_readiness(task_id) if task_id else worker_readiness()
+            )
+            st.session_state["simulation_checked_task"] = task_id
             st.session_state["simulation_checked_run"] = terminal_run
         blockers = report["start_blockers"]
         needs_files = bool(report.get("asset_blockers") or report.get("model_blockers"))
@@ -62,24 +76,30 @@ def render_simulation(owner):
             "This task uses a simulated Panda arm. Beginner uses recorded SO100 observations."
         )
         active = status and status["state"] not in TERMINAL
+        requested = st.session_state.pop("libero_run_requested", False)
+        if requested and active:
+            st.info("Your instructions are ready. Select Run simulation after the active job finishes.")
+        replan = st.session_state.get("libero_replan", st.session_state.get("worker_action_steps", 50))
+        max_steps = st.session_state.get("libero_max_steps", st.session_state.get("worker_sim_steps", 100))
+        can_run = valid_instruction and not (blockers or active)
         if run.button(
             "Run simulation",
             key="start_simulation",
             type="primary",
-            disabled=bool(blockers or active),
-        ):
+            disabled=not can_run,
+        ) or (requested and can_run):
             try:
                 st.session_state["active_job"] = manager().submit(
                     JobConfig(
                         kind="simulation",
                         device=st.session_state.get("worker_device", "cpu"),
-                        seed=st.session_state.get("worker_seed", 0),
+                        **draft,
                         max_seconds=st.session_state.get(
                             "worker_seconds",
                             min(600 if needs_files else 300, bounded_setting("VLA_MAX_SECONDS", 900, 10, 1800)),
                         ),
-                        max_steps=st.session_state.get("worker_sim_steps", 100),
-                        action_steps=st.session_state.get("worker_action_steps", 10),
+                        max_steps=max_steps,
+                        action_steps=replan,
                     ),
                     owner,
                 )
@@ -87,13 +107,17 @@ def render_simulation(owner):
             except (ValueError, RuntimeError, OSError) as exc:
                 st.error(present(str(exc)))
         with st.expander("Rollout settings"):
+            st.session_state["worker_sim_steps"] = max_steps
             st.slider(
-                "Maximum simulator control steps", 20, 280, 100, step=20, key="worker_sim_steps"
+                "Maximum simulator control steps", 1, 280, key="worker_sim_steps",
+                on_change=_copy, args=("worker_sim_steps", "libero_max_steps"),
             )
+            st.session_state["worker_action_steps"] = replan
             st.selectbox(
                 "Actions executed before replanning",
-                [1, 5, 10, 50],
-                index=2,
+                list(REPLAN_LABELS), format_func=REPLAN_LABELS.get,
+                on_change=_copy, args=("worker_action_steps", "libero_replan"),
+                help="SmolVLA observes the scene again after this many actions. Longer intervals use fewer policy calls.",
                 key="worker_action_steps",
             )
         with st.expander("Worker readiness details"):
@@ -117,17 +141,20 @@ def render_simulation(owner):
                 if st.session_state.get("simulation_presented_job") != job:
                     st.session_state["simulation_replay"] = job
                     st.session_state["simulation_presented_job"] = job
-            elif status["state"] != "completed" and (directory / "verified_reset/first_scene.png").is_file():
-                st.image(
-                    str(directory / "verified_reset/first_scene.png"),
-                    caption=f"Verified initial scene for run {job[:12]} · before any policy action",
-                    width="stretch",
-                )
+            elif status["state"] != "completed":
+                initial = next((directory / name for name in ("frames/initial_scene.png", "verified_reset/first_scene.png")
+                                if (directory / name).is_file()), None)
+                if initial:
+                    st.image(
+                        str(initial),
+                        caption=f"Verified initial scene for run {job[:12]} · before any policy action",
+                        width="stretch",
+                    )
         if not choices:
             from vla_visualizer.ui.simulation_reference import render_reference
 
             if latest and status["state"] != "completed":
-                if not (directory / "verified_reset/first_scene.png").is_file():
+                if initial is None:
                     st.info("This run ended before saving a simulator frame.")
                 render_reference(expanded=True)
                 return
@@ -141,6 +168,9 @@ def render_simulation(owner):
                 border:1px dashed #9aafb9;background:#eef4f7;color:#476477">No simulator frame available</div>"""
             st.markdown(scene_placeholder, unsafe_allow_html=True)
             return
+        requested_replay = st.session_state.pop("libero_open_replay", None)
+        if requested_replay in choices:
+            st.session_state["simulation_replay"] = requested_replay
         if st.session_state.get("simulation_replay") not in choices:
             st.session_state["simulation_replay"] = choices[0]
         selected = st.selectbox(
@@ -149,4 +179,6 @@ def render_simulation(owner):
             key="simulation_replay",
             format_func=lambda value: "Run " + value[:12],
         )
-        render_rollout(manager().directory(selected))
+        record = render_rollout(manager().directory(selected))
+        if record and selected in {row["run_id"] for row in completed}:
+            render_comparison(owner, manager(), selected, record, completed, bool(active or blockers))

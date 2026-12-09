@@ -7,12 +7,11 @@ import time
 
 from vla_visualizer.execution.jobs import atomic_json
 from vla_visualizer.execution.worker import progress, check_cancel
+from vla_visualizer.simulation.tasks import active_task, task_spec, resolve_instruction
 from vla_visualizer.simulation.compatibility import (
     MODEL,
     REVISION,
     SUITE,
-    TASK_ID,
-    INSTRUCTION,
     ACTION_NAMES,
     CAMERA_MAP,
     preflight,
@@ -47,7 +46,10 @@ def run_rollout(directory: Path, config: dict):
             },
         )
 
-    report = preflight()
+    task_picked = "simulation_task_id" in config
+    task = task_spec(config["simulation_task_id"]) if task_picked else active_task()
+    instruction = resolve_instruction(task.id, config.get("instruction"))
+    report = preflight(task.id) if task_picked else preflight()
     atomic_json(directory / "preflight.json", report)
     if report["blockers"]:
         mark(
@@ -68,7 +70,8 @@ def run_rollout(directory: Path, config: dict):
 
     (directory / "frames").mkdir()
     (directory / "captures").mkdir()
-    environment, policy = LiberoEnvironment(), LiberoPolicy(config["device"], config["seed"])
+    environment = LiberoEnvironment(task.id) if task_picked else LiberoEnvironment()
+    policy = LiberoPolicy(config["device"], config["seed"])
     start = time.monotonic()
     record = {
         "schema_version": 1,
@@ -77,9 +80,13 @@ def run_rollout(directory: Path, config: dict):
         "revision": REVISION,
         "environment": "LIBERO",
         "suite": SUITE,
-        "task_id": TASK_ID,
+        "task_id": task.id,
+        "task_name": task.name,
+        "goal_instruction": task.instruction,
+        "checkpoint_job": config.get("checkpoint_job"),
+        "policy_source": "trained_delta" if config.get("libero_checkpoint_dir") else "pinned_base",
         "seed": config["seed"],
-        "instruction": INSTRUCTION,
+        "instruction": instruction,
         "versions": report["versions"],
         "render_backend": os.environ["MUJOCO_GL"],
         "control_hz": 20,
@@ -111,26 +118,32 @@ def run_rollout(directory: Path, config: dict):
                      latest_scene=preview, simulator_control_step=0)
         else:
             progress(directory, "LIBERO reset and headless camera rendering")
+        reset_start = time.monotonic()
         observation, info = environment.reset(config["seed"])
         mark("A_dependency", "PASS", scope="Imports performed by the actual environment reset")
         mark("B_assets", "PASS", scope="Asset manifest hashes verified by environment.reset")
-        mark("C_reset", "PASS")
+        mark("C_reset", "PASS", wall_seconds=time.monotonic() - reset_start, task_id=task.id)
         sim_start = environment.simulator_time()
         current_stage = "D_render"
+        initial_encoding = time.monotonic()
         initial = "frames/initial_scene.png"
         Image.fromarray(scene_rgb(observation)).save(directory / initial)
         record["frames"].append({"file": initial, "control_step": 0, "simulator_time": sim_start})
-        mark("D_render", "PASS", file=initial, backend=os.environ["MUJOCO_GL"])
+        mark("D_render", "PASS", file=initial, backend=os.environ["MUJOCO_GL"],
+             initial_png_seconds=time.monotonic() - initial_encoding)
         record["controller"] = environment.controller_metadata
         progress(
             directory,
-            "Loading frozen LIBERO policy",
+            "Loading LIBERO policy",
             latest_scene=initial,
             simulator_control_step=0,
             max_steps=config["max_steps"],
         )
         current_stage = "E_policy"
-        policy.load()
+        if config.get("libero_checkpoint_dir"):
+            policy.load(config["libero_checkpoint_dir"])
+        else:
+            policy.load()
         mark("E_policy", "PASS")
         record["policy"] = policy.metadata
         record["termination"] = "running"
@@ -142,7 +155,7 @@ def run_rollout(directory: Path, config: dict):
             request_index = len(record["requests"])
             inference_id = f"{directory.name}:inference:{request_index}"
             current_stage = "F_preprocessing"
-            prepared, state, images = policy.prepare(observation, INSTRUCTION)
+            prepared, state, images = policy.prepare(observation, instruction)
             mark("F_preprocessing", "PASS", observation_control_step=total)
             camera_files = {}
             for key, pixels in images.items():
@@ -153,7 +166,7 @@ def run_rollout(directory: Path, config: dict):
             current_stage = "G_inference"
             progress(
                 directory,
-                "Running frozen policy inference",
+                "Running policy inference",
                 simulator_control_step=total,
                 inference_request_index=request_index,
                 max_steps=config["max_steps"],
@@ -281,12 +294,14 @@ def run_rollout(directory: Path, config: dict):
         current_stage = "J_stop"
         mark("J_stop", "PASS", reason=record["termination"], task_success=record["task_success"])
         record["simulator_seconds_excluding_warmup"] = environment.simulator_time() - sim_start
+        record["control_steps"] = total
         atomic_json(
             directory / "result.json",
             {
                 k: record[k]
                 for k in (
-                    "run_id",
+                    "run_id", "model", "revision", "control_steps", "task_id",
+                    "goal_instruction", "instruction", "checkpoint_job",
                     "inference_success",
                     "simulator_integration_success",
                     "task_success",

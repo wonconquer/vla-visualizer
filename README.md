@@ -6,10 +6,11 @@ a real captured inference loop and a matched instruction comparison.
 
 **Overview** introduces the model with recorded top and wrist camera views.
 **Beginner** explains the inputs and opens the measured SmolVLA pipeline.
-**Intermediate** compares two recorded instructions and lets you inspect individual
-action targets. **Advanced** supports authored experiments, a threshold-based
-investigation of recorded predictions, training, and checkpoint evaluation.
-**Simulation** shows LIBERO readiness and execution. **Developer View** connects
+**Intermediate** compares recorded instructions and lets you test your own wording
+on a simulated Panda. **Advanced** includes authored experiments, recorded action
+analysis, and a LIBERO output-projection training exercise. **Simulation** runs
+the pretrained or student-trained policy on either supported LIBERO Spatial task
+and compares matched rollouts. **Developer View** connects
 pipeline stages to source excerpts and contains worker diagnostics.
 
 ## Streamlit Community Cloud

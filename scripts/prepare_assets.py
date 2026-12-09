@@ -1,9 +1,10 @@
-"""Prepare a reviewed minimal asset list for one LIBERO task."""
+"""Prepare a reviewed minimal asset list shared by the reviewed LIBERO Spatial tasks."""
 
 import argparse
 import json
 from pathlib import Path, PurePosixPath
 
+from vla_visualizer.simulation.tasks import TASKS
 from vla_visualizer.simulation.compatibility import (
     ASSETS_REPO,
     ASSETS_REVISION,
@@ -84,7 +85,7 @@ def prepare_assets(allow_download, manifest_path=None):
         source = json.loads(manifest_path.read_text())
         files = source.get("files")
         if (
-            source.get("task_name") != TASK_NAME
+            source.get("task_name") not in {task.name for task in TASKS.values()}
             or not isinstance(files, list)
             or not 1 <= len(files) <= 2000
         ):
@@ -137,6 +138,7 @@ def prepare_assets(allow_download, manifest_path=None):
         "repo": ASSETS_REPO,
         "revision": ASSETS_REVISION,
         "task_name": TASK_NAME,
+        "supported_tasks": [task.name for task in TASKS.values()],
         "files": {name: file_sha256(directory / name) for name in files},
     }
     atomic_json(directory / "phase5_asset_manifest.json", manifest)

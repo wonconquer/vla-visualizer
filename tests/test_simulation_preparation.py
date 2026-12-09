@@ -36,7 +36,10 @@ def test_missing_simulation_files_only_block_offline_start(monkeypatch, tmp_path
 
 
 @pytest.mark.parametrize("cold", [True, False])
-def test_simulation_prepares_files_only_as_needed(monkeypatch, tmp_path, cold):
+@pytest.mark.parametrize("profile", ["compact", "reference"])
+def test_simulation_prepares_files_only_as_needed(monkeypatch, tmp_path, cold, profile):
+    monkeypatch.setenv("VLA_SIM_CPU_PROFILE", profile)
+    monkeypatch.delenv("VLA_SIM_VERIFY_RESET", raising=False)
     monkeypatch.delenv("MUJOCO_GL", raising=False)
     monkeypatch.delenv("PYOPENGL_PLATFORM", raising=False)
     monkeypatch.delenv("LIBGL_ALWAYS_SOFTWARE", raising=False)
@@ -83,13 +86,22 @@ def test_simulation_prepares_files_only_as_needed(monkeypatch, tmp_path, cold):
         progress=lambda phase, **values: published.append(values),
         check_cancel=lambda: None,
     )
-    assert selected == preparation.os.environ["PYOPENGL_PLATFORM"] == "egl"
-    assert events == ["render"] + ([("assets", True)] if cold else []) + ["reset"] + (
-        [("simulation", True)] if cold else []
+    compact = profile == "compact"
+    assert (
+        selected == preparation.os.environ["PYOPENGL_PLATFORM"] == ("osmesa" if compact else "egl")
     )
-    assert published[-1]["latest_scene"] == "verified_reset/first_scene.png"
-    assert published[-1]["simulator_control_step"] == 0
-    assert (tmp_path / "simulation_setup.json").is_file()
+    assert events == ["render"] + ([("assets", True)] if cold else []) + (
+        [] if compact else ["reset"]
+    ) + ([("simulation", True)] if cold else [])
+    if compact:
+        assert not any("latest_scene" in event for event in published)
+    else:
+        assert published[-1]["latest_scene"] == "verified_reset/first_scene.png"
+        assert published[-1]["simulator_control_step"] == 0
+    stages = json.loads((tmp_path / "simulation_setup.json").read_text())["stages"]
+    assert stages["task_reset"]["status"] == ("deferred" if compact else "passed")
+    assert all(s["wall_seconds"] >= 0 for s in stages.values())
+    assert json.loads((tmp_path / "initial_preflight.json").read_text()) == report
 
 
 def test_failed_renderer_stops_before_download_and_saves_cause(monkeypatch, tmp_path):
@@ -205,3 +217,58 @@ def test_genuine_reset_excludes_spatially_uniform_camera(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="image2"):
         reset_scene(tmp_path, seed=5)
     assert closed and not (tmp_path / "first_scene.png").exists()
+
+
+def test_rerun_before_first_scene_reuses_worker_pid_once(tmp_path, monkeypatch):
+    from vla_visualizer.execution.jobs import atomic_json
+
+    monkeypatch.setenv("VLA_SIM_CPU_PROFILE", "compact")
+    monkeypatch.setenv("MUJOCO_GL", "osmesa")
+    (tmp_path / "frames").mkdir()
+    (tmp_path / "captures").mkdir()
+    atomic_json(tmp_path / "initial_preflight.json", {"render_backend": None})
+    atomic_json(tmp_path / "simulation_setup.json", {"stages": {}})
+    atomic_json(
+        tmp_path / "render_probe.json",
+        {
+            "results": [
+                {"backend": "osmesa", "returncode": 0},
+                {"backend": "egl", "returncode": 0},
+            ],
+        },
+    )
+    record = {
+        "render_backend": "osmesa",
+        "stages": {"C_reset": {"status": "FAIL"}},
+        "control_steps": 0,
+        "frames": [],
+        "error": "Invalid RGB camera during reset",
+    }
+    calls = []
+    monkeypatch.setattr(preparation.os, "execve", lambda path, argv, env: calls.append((argv, env)))
+
+    atomic_json(tmp_path / "rollout.json", {**record, "control_steps": 1})
+    preparation.retry_failed_reset(tmp_path)
+    assert not calls
+    atomic_json(tmp_path / "rollout.json", record)
+    preparation.retry_failed_reset(tmp_path)
+    assert len(calls) == 1 and calls[0][1]["MUJOCO_GL"] == "egl"
+    assert calls[0][0][-1] == str(tmp_path)
+    preparation.retry_failed_reset(tmp_path)
+    assert len(calls) == 1
+
+
+def test_tasks_keep_scene_goal_and_policy_prompt_separate():
+    from vla_visualizer.simulation.tasks import task_spec, resolve_instruction
+
+    task = task_spec(1)
+    prompt = "Move the bowl next to the ramekin onto the plate."
+    assert resolve_instruction(task.id) == task.instruction
+    assert resolve_instruction(task.id, prompt) == prompt
+    assert task.bddl_sha256 != task_spec(0).bddl_sha256
+    for invalid in ("", "   ", "a\nb", "x" * 161):
+        with pytest.raises(ValueError):
+            resolve_instruction(1, invalid)
+    for invalid in ("1", True, 99):
+        with pytest.raises(ValueError):
+            task_spec(invalid)

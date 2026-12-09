@@ -13,7 +13,7 @@ def test_render_assets_keep_source_and_geometry(tmp_path):
     Image.new("RGB", (2048, 1024)).save(source / "bowl.png")
     (source / "bowl.obj").write_bytes(b"original mesh")
     result = prepare_scene_assets(source, rendered, {"files": {"bowl.png": "", "bowl.obj": ""}})
-    assert result["bowl.png"]["render_size"] == (512, 256)
+    assert result["bowl.png"]["render_size"] == (256, 128)
     with Image.open(source / "bowl.png") as image:
         assert image.size == (2048, 1024)
     assert (rendered / "bowl.obj").read_bytes() == b"original mesh"
@@ -87,7 +87,7 @@ def test_memory_limit_stops_worker_and_keeps_recorded_pages(tmp_path, monkeypatc
     job = app.session_state["active_job"]
     directory = manager.directory(job)
     request = read_json(directory / "config.json")
-    assert (request["seed"], request["max_steps"], request["action_steps"]) == (0, 100, 10)
+    assert (request["seed"], request["max_steps"], request["action_steps"]) == (0, 100, 50)
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         status = read_json(directory / "status.json")

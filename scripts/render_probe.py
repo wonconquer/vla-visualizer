@@ -10,6 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from vla_visualizer.config import ROOT
+from vla_visualizer.simulation.tasks import active_task
 from vla_visualizer.execution.jobs import atomic_json
 
 CODE = """
@@ -116,7 +117,7 @@ def probe_task_renderers(directory, render, *, cpu, seed, check_cancel=lambda: N
     for name in ("first_scene.json", "first_scene.png"):
         (destination / name).unlink(missing_ok=True)
     output = directory / "task_render_probe.json"
-    report = {"seed": seed, "selected_backend": None, "results": []}
+    report = {"task_id": active_task().id, "seed": seed, "selected_backend": None, "results": []}
     atomic_json(output, report)
     for candidate in render["results"]:
         if candidate["returncode"] != 0:
@@ -143,6 +144,7 @@ def probe_task_renderers(directory, render, *, cpu, seed, check_cancel=lambda: N
                     scene = json.loads((stage / "first_scene.json").read_text())
                     if (
                         scene["seed"] != seed
+                        or scene.get("task_id", 0) != report["task_id"]
                         or scene["backend"] != backend
                         or any(
                             scene["camera_shapes"][cam] != [256, 256, 3]

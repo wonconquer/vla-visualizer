@@ -11,6 +11,7 @@ import traceback
 
 from scripts.render_probe import probe_renderers, probe_task_renderers, render_environment
 from vla_visualizer.config import ROOT
+from vla_visualizer.simulation.tasks import active_task, TASKS
 from vla_visualizer.simulation.compatibility import (
     REQUIRED_VERSIONS,
     REVISION,
@@ -26,27 +27,20 @@ from vla_visualizer.execution.jobs import atomic_json, model_lease
 def reset_scene(output, seed=0):
     """Run only the genuine environment reset in the selected simulator interpreter."""
     from PIL import Image
-    from vla_visualizer.simulation.environment import LiberoEnvironment, scene_rgb
+    from vla_visualizer.simulation.environment import LiberoEnvironment, scene_rgb, validate_scene
 
     environment = LiberoEnvironment()
     try:
         observation, _ = environment.reset(seed=seed)
         pixels = observation["pixels"]
-        for camera in ("image", "image2"):
-            rgb = pixels[camera]
-            if (
-                rgb.shape != (256, 256, 3)
-                or rgb.dtype.name != "uint8"
-                or not (rgb != rgb[0, 0]).any()
-            ):
-                raise ValueError(f"Invalid genuine RGB observation from {camera}")
+        validate_scene(observation)
         path = output / "first_scene.png"
         Image.fromarray(scene_rgb(observation)).save(path)
         atomic_json(
             output / "first_scene.json",
             {
                 "suite": "libero_spatial",
-                "task_id": 0,
+                "task_id": active_task().id,
                 "seed": seed,
                 "source": "agentview after official reset and settling",
                 "backend": os.environ.get("MUJOCO_GL"),
@@ -64,6 +58,7 @@ def main():
     parser.add_argument(
         "--output", type=Path, default=ROOT / "outputs/phase5_integrated/simulation"
     )
+    parser.add_argument("--task-id", type=int, choices=tuple(TASKS), default=active_task().id)
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--seed", type=int, default=0, help="Seed for the task reset and policy.")
     parser.add_argument(
@@ -73,6 +68,7 @@ def main():
     )
     parser.add_argument("--reset-child", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    os.environ["VLA_LIBERO_TASK_ID"] = str(args.task_id)
     rollout = None
     args.output.mkdir(parents=True, exist_ok=True)
     if args.reset_child:
@@ -207,6 +203,7 @@ def main():
                         directory,
                         {
                             "device": "cpu",
+                            "simulation_task_id": args.task_id,
                             "seed": args.seed,
                             "max_steps": 20,
                             "action_steps": 10,

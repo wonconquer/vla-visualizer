@@ -1,0 +1,68 @@
+{
+  "model": "lerobot/smolvla_libero",
+  "base_revision": "a24f1f380461b665158d52acd140152c79e8b36d",
+  "base_artifact_sha256": {
+    "config.json": "3ed3ed80ee077d94ff22942130642bb60e255443ee65da676bc88ab1684a7efe",
+    "model.safetensors": "9a9f6413e42c0f332fccbce9a0dc796af2790f82cf002f791cdbf7e01e1afca8",
+    "policy_preprocessor.json": "7beef33479fc22c9a45670154b3c7b909fb6d51dac3cd6db6f23376638b4ac11",
+    "policy_postprocessor.json": "3b51f092c70c710ce0213ee1b63bf51b4878ec67828dd2d67daf9ef51081a41a",
+    "policy_preprocessor_step_5_normalizer_processor.safetensors": "b0cdde6e8a6f49a8e19eefb376728e47c09d3b3cc20ce3a97c45619fe7a732d9",
+    "policy_postprocessor_step_0_unnormalizer_processor.safetensors": "b0cdde6e8a6f49a8e19eefb376728e47c09d3b3cc20ce3a97c45619fe7a732d9",
+    "train_config.json": "88a2c5529157b24a1b3c870e7652311d2aaef2fc0126c9cdb179dd7d879a33b5"
+  },
+  "weight_precision": "checkpoint-native BF16/FP32",
+  "feature_sha256": "07417337300859e6408bbaeb2e3d1380188b245592281723533d9e86dceb0846",
+  "demonstration": {
+    "dataset": "lerobot/libero",
+    "dataset_revision": "a1aaacb7f6cd6ee5fb43120f673cebb0cfea7dd4",
+    "split": "train",
+    "dataset_fps": 10.0,
+    "dataset_task_index": 34,
+    "suite": "libero_spatial",
+    "suite_task_id": 0,
+    "episode_index": 1401,
+    "frame_index": 0,
+    "global_index": 237743,
+    "episode_timestamp_seconds": 0.0,
+    "action_frame_indices": [
+      0,
+      49
+    ],
+    "instruction": "pick up the black bowl between the plate and the ramekin and place it on the plate",
+    "sources_sha256": {
+      "data/chunk-000/file-330.parquet": "278b33d45d972724f28584322362290407d7d06debf76079996adfa214f91142",
+      "meta/episodes/chunk-000/file-000.parquet": "324db6d3f8efbfb340177507c11bfa2e78b1753c46802b3700fa8c8b4be461db",
+      "meta/tasks.parquet": "80bbbcdf623b7447c0f187af8ea70aa3a5c0018aaf56adba1731aeddcf18f5ff",
+      "meta/info.json": "630630a1a4f07fc9fc1f1b2b7987ed3bd034bd8cffaaf8a0e6939ae9c468445d",
+      "videos/observation.images.image/chunk-000/file-030.mp4": "6f18c70cbab95c433c6ca7b3a7008213456a414e165429248d929f8e21ae036f",
+      "videos/observation.images.image2/chunk-000/file-030.mp4": "2d65a2f053681cfea03dee7b9fa8525aa9080d50e15d9dbdb7ad35aeadd5a616"
+    },
+    "cameras": {
+      "camera1": {
+        "source": "videos/observation.images.image/chunk-000/file-030.mp4",
+        "stream": "observation.images.image",
+        "video_timestamp_seconds": 271.3,
+        "decoded_rgb_sha256": "7861644e0a5e523082d092416d1a60cab57f727bd445ea91a772f5a2b4762566"
+      },
+      "camera2": {
+        "source": "videos/observation.images.image2/chunk-000/file-030.mp4",
+        "stream": "observation.images.image2",
+        "video_timestamp_seconds": 271.3,
+        "decoded_rgb_sha256": "8c0980fd9e3042949e03bc532f8f7757d2d4dbf2d021c7b95d78560ee7126017"
+      }
+    },
+    "decoded_data_sha256": "ac2737e6abf252814db53643bdc17e82fa9d0d7ced17b011610dbbfd9f1686a9",
+    "state_name": "observation.state",
+    "action_name": "action",
+    "normalization": "Source-observed raw float32 state and demonstrator actions. Apply policy_preprocessor checkpoint statistics once; decoded dataset camera frames are already in training orientation. No environment reset or extra camera flip.",
+    "dataset_actions_shape": [
+      50,
+      7
+    ]
+  },
+  "native_loss": 0.0778338685631752,
+  "noise_seed": 0,
+  "flow_time": 0.5,
+  "target": "Seeded Gaussian noise minus normalized recorded LIBERO actions",
+  "hidden": "Input to action_out_proj in the native SmolVLAPolicy.forward on the demonstration"
+}

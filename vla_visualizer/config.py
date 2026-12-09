@@ -36,14 +36,15 @@ def artifact_root() -> Path:
 
 
 def worker_python(kind: str) -> str:
-    key = "VLA_SIM_PYTHON" if kind == "simulation" else "VLA_WORKER_PYTHON"
+    is_libero = kind in {"simulation", "libero_training"}
+    key = "VLA_SIM_PYTHON" if is_libero else "VLA_WORKER_PYTHON"
     configured = os.environ.get(key)
     if configured:
         # Preserve the virtual environment's entry point, even if it is a symlink.
         path = Path(configured).expanduser()
         return str(ROOT / path) if not path.is_absolute() else str(path)
     simulation = ROOT / ".venv-sim" / "bin" / "python"
-    if kind == "simulation" and (simulation.exists() or simulation.is_symlink()):
+    if is_libero and (simulation.exists() or simulation.is_symlink()):
         return str(simulation)
     return sys.executable
 

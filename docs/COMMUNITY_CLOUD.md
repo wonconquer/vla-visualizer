@@ -36,7 +36,7 @@ existing time, storage and concurrency limits. Use `VLA_DOWNLOAD_MODELS=0` for
 cache-only operation. The recorded views remain usable if a model download or job
 fails. Share no private session receipts. Runtime files may be lost on restart.
 
-## Run LIBERO Spatial task 0
+## Run a LIBERO Spatial task
 
 The root `requirements.txt` includes the simulator runtime from
 `deploy/requirements-simulation.txt`. Community Cloud installs the CPU wheels
@@ -46,29 +46,42 @@ build tools for native dependencies. The installation uses LeRobot 0.6.1,
 hf-libero 0.1.4, robosuite 1.4.0 and MuJoCo 3.3.7.
 [Community Cloud dependency files](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/app-dependencies).
 
-In **Simulation**, select **Run simulation** to verify the worker imports and
-headless renderer. CPU runs try OSMesa first and EGL second unless the operator
-sets `MUJOCO_GL`. The first run with an empty cache prepares the pinned LIBERO
-Spatial task 0 assets, SmolVLA checkpoint, and backbone/tokenizer configuration.
-The worker tests the actual task with both cameras in a separate process before
-loading the policy. On CPU it disables Numba JIT before importing robosuite.
-On the pinned CPU stack, the first controller reset under OSMesa could terminate
-with SIGSEGV inside the LLVM optimizer even when the simple renderer probe passed.
-If a candidate fails, automatic selection tests the next available backend.
-The worker then resets the task and runs the requested rollout. The page and its
-**Recheck** button only read readiness. Warm runs reuse the local cache.
-Runtime cache loss triggers preparation on the next explicit run. The cache
-defaults are `.cache/libero/assets` and `.cache/libero/hub`. Set
-`VLA_DOWNLOAD_MODELS=0` for offline use with a pre-populated cache. Worker
-diagnostics identify the first failing stage. A session that completes an
-episode can play that run's rendered video in **Simulator scene**.
+In **Intermediate → Run a LIBERO instruction**, select task 0 (bowl between
+the plate and the ramekin) or task 1 (bowl next to the ramekin), edit the
+instruction, and select **Run in Simulation**. Each task has an official
+initial scene and a goal that LIBERO checks. The text goes to the policy
+tokenizer. A new sentence can change behavior, while the selected task still
+determines success. Each policy request uses fresh observations from the Panda.
+The two tasks share the same verified asset files.
+
+In **Advanced → Train a LIBERO policy**, train the seven physical rows of the
+SmolVLA output projection on one recorded LIBERO expert example. The browser
+worker reuses frozen features from the pinned model, fits the head for one to
+three updates, and saves a small delta. Select **Use this checkpoint in
+Simulation**, start a rollout, then select **Run matching pretrained policy**
+to evaluate both sequentially on the same settings. The comparison requires
+matching initial camera frames. The SO100 activities use a different robot,
+checkpoint, camera mapping, normalization and action space.
+
+On an empty cache, the worker prepares the pinned assets, policy and tokenizer.
+CPU execution disables Numba JIT and tests OSMesa and EGL unless the operator
+sets `MUJOCO_GL`. In the compact profile, both cameras are verified during the
+rollout's first reset. For a catchable rendering error before the first frame or
+action, an unpinned worker can retry an available alternate backend. For hosts
+where a native driver crash (for example SIGSEGV) prevents that retry, set
+`VLA_SIM_VERIFY_RESET=1` to test the actual reset in isolated processes first.
+**Recheck** reads readiness. The runtime caches default to
+`.cache/libero/assets` and `.cache/libero/hub`. With a pre-populated cache
+use `VLA_DOWNLOAD_MODELS=0` for offline execution.
 
 The Simulation page also includes a bundled policy rollout under **Recorded
 example**. Visitors can inspect the camera frames and applied commands without
 starting a worker. The caption identifies the original run and task outcome.
 
-For a failure, open **Developer details** for the affected run. `task_render_probe.json`
-reports the backend tested, child exit code and captured diagnostics.
+For a failure, open **Developer details** for the affected run. `stages.json`
+records the rollout stage and `render_probe.json` records the primitive rendering test.
+When isolated reset verification is enabled, `task_render_probe.json` gives the
+backend, child exit code, and diagnostics.
 The run ZIP contains `worker.log`. A Linux worker exit of `-11` means
 `SIGSEGV`. On an older deployment (commit `5161a4b`), set the top-level
 Community Cloud app setting `NUMBA_DISABLE_JIT = "1"` in **Secrets** and restart
@@ -104,12 +117,12 @@ check the app and worker logs for its first failure.
 The default compact CPU profile runs fresh SmolVLA inference on both simulator cameras
 and applies the seven predicted robot controls to LIBERO. It loads the pinned
 checkpoint with its original BF16 and FP32 weights, uses two inference threads,
-and renders from working copies of surface textures capped at 512 pixels per side.
+and renders from working copies of surface textures capped at 256 pixels per side.
 The robot, collision meshes, 20 Hz control, official initial state and two 256 × 256
 camera observations are retained. The texture change and precision can change the
 trajectory. Run details include the precision and each texture size.
 
-The compact worker has a default 2400 MiB sampled RSS ceiling. The supervisor also
+The compact worker caps sampled RSS at 2250 MiB and honors a lower configured limit. The supervisor also
 monitors available Linux container memory budgets and may stop the worker to keep
 the interface running. Actual limits vary by host. To use the original full-size
 textures and FP32 policy on a machine with more RAM, set
@@ -117,8 +130,10 @@ textures and FP32 policy on a machine with more RAM, set
 with the official initial state and the same settling actions.
 
 From a fresh browser session, select **Simulation → Recheck → Run simulation**.
-The default CPU run uses seed 0, up to 100 control steps, and up to 10 actions
-per inference request. Confirm that the displayed video carries the new run ID.
+The default CPU run uses seed 0, up to 100 control steps, and **Fast demo · 50 actions**.
+Each request produces a 50-action chunk. Choose **Frequent replanning · 10
+actions** to react to new camera observations more often. Both modes keep the
+same control rate. The run stops early if LIBERO reports success. Confirm that the displayed video carries the new run ID.
 The **Recorded example** is a separate historical run.
 
 In Community Cloud logs, match the `LIBERO <run-prefix>` lines to the new run.
@@ -130,6 +145,18 @@ group combined. The launcher is Streamlit for a browser-submitted run. Summed
 RSS can count shared pages more than once. Video playback still needs a browser
 check. For failures, see the last phase, `resource_limit.json` when present,
 and the run's `worker.log`. An OOM kill can stop a worker before the next sample.
+
+To download the execution record, open **Developer details**, select **Prepare
+run download (ZIP)**, then **Download completed artifacts (ZIP)**. The exported
+`status.json` includes job wall time and available memory samples. For a CPU
+run, inspect `peak_group_rss_kib_sampled` (worker group) and
+`peak_launcher_stack_rss_kib_sampled` (also includes the launcher and supervisor).
+`rollout.json` records simulator time and inference durations. Its wall timer
+starts after preparation. For short training runs, `largest_worker_process_rss_kib`
+gives the Linux high-water mark for the largest worker process even when the
+process exits between samples. `simulation_setup.json` records preparation stage
+durations and `initial_preflight.json` identifies files already in cache.
+A historical run only has the measurements collected by its original worker.
 
 To exercise the lower limit in an isolated local session, use a temporary
 artifact directory and a per-command environment override:

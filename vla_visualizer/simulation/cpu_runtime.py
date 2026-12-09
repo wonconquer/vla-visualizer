@@ -8,6 +8,9 @@ def cpu_profile():
     return os.environ.get("VLA_SIM_CPU_PROFILE") == "compact"
 
 
+MAX_RENDER_TEXTURE_SIDE = 256
+
+
 def prepare_scene_assets(source, target, manifest):
     """Derive render textures from verified source files in a private run directory."""
     from PIL import Image
@@ -18,9 +21,9 @@ def prepare_scene_assets(source, target, manifest):
         dest.parent.mkdir(parents=True, exist_ok=True)
         if src.suffix.lower() in {".png", ".jpg", ".jpeg"}:
             with Image.open(src) as image:
-                if max(image.size) > 512:
+                if max(image.size) > MAX_RENDER_TEXTURE_SIDE:
                     before = image.size
-                    image.thumbnail((512, 512), Image.Resampling.LANCZOS)
+                    image.thumbnail((MAX_RENDER_TEXTURE_SIDE, MAX_RENDER_TEXTURE_SIDE), Image.Resampling.LANCZOS)
                     image.save(dest)
                     resized[name] = {"source_size": before, "render_size": image.size}
                     continue

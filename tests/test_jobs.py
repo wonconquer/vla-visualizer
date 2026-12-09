@@ -42,7 +42,8 @@ def test_session_ownership_export_and_paths(tmp_path):
     directory.mkdir()
     atomic_json(directory / "status.json", {
         "state": "completed", "owner_hash": sha256(b"session-a").hexdigest(),
-        "kind": "training", "run_id": job,
+        "kind": "training", "run_id": job, "wall_seconds": 7.5,
+        "operator_note": "internal details",
     })
     atomic_json(directory / "result.json", {"real_fixture": False})
     (directory / "checkpoint").mkdir()
@@ -54,7 +55,14 @@ def test_session_ownership_export_and_paths(tmp_path):
     import zipfile
     from io import BytesIO
     with zipfile.ZipFile(BytesIO(manager.export(job, "session-a"))) as archive:
-        assert archive.namelist() == ["result.json"]
+        import json
+        assert set(archive.namelist()) == {"result.json", "status.json"}
+        assert json.loads(archive.read("status.json")) == {
+            "state": "completed", "kind": "training", "run_id": job, "wall_seconds": 7.5,
+        }
+    with pytest.raises(PermissionError):
+        manager.export(job, "session-b")
+
 
 
 def test_supervisor_failure_releases_lease(tmp_path, monkeypatch):

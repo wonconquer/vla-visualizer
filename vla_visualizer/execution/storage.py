@@ -1,4 +1,4 @@
-"""Checkpoint/replay/media 예산. 기존 결과를 삭제하지 않고 다음 작업만 사전 검사합니다."""
+"""Check the next job against storage budgets and preserve earlier runs."""
 
 import os
 import shutil
@@ -19,9 +19,9 @@ class StorageBudgetError(RuntimeError):
 
 
 def budgets(kind):
-    # Delta contains only 23,072 float32 parameters (~93 KiB); no duplicated base or optimizer.
+    # Both training exercises save only their small output projection deltas.
     return {
-        "checkpoint": 256 * 1024 if kind == "training" else 0,
+        "checkpoint": 256 * 1024 if kind in {"training", "libero_training"} else 0,
         "replay": (32 if kind == "simulation" else 24) * MIB,
         "media": (64 if kind == "simulation" else 8) * MIB,
         "diagnostics": MIB,

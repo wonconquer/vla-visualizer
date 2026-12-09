@@ -34,6 +34,24 @@ def read_json(path: Path) -> dict:
     return json.loads(path.read_text())
 
 
+def initial_model_cache_state(directory: Path):
+    """Return None if available files cannot establish the pre-download cache state."""
+    try:
+        blockers = read_json(directory / "initial_preflight.json")["model_blockers"]
+        if isinstance(blockers, list):
+            return not blockers
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    # Older preparations saved only this distinction, without an initial snapshot.
+    try:
+        state = read_json(directory / "simulation_setup.json")["stages"]["checkpoint"]["status"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if state in ("cached", "prepared"):
+        return state == "cached"
+    return None
+
+
 def acquire_lease(root: Path | None = None):
     root = root or artifact_root()
     root.mkdir(parents=True, exist_ok=True)
@@ -75,6 +93,7 @@ class JobConfig:
     observation_mode: str = "canonical"
     episode_index: int = 0
     frame_index: int = 0
+    simulation_task_id: int = 0
 
     def __post_init__(self):
         if (
@@ -93,13 +112,20 @@ class JobConfig:
                     "A matched experiment needs the canonical baseline and an authored variation."
                 )
             validate_instruction(self.comparison_instruction, "baseline")
-        elif self.kind != "simulation":
+        elif self.kind == "simulation":
+            from vla_visualizer.simulation.tasks import resolve_instruction
+
+            resolve_instruction(self.simulation_task_id, self.instruction)
+        elif self.kind == "libero_training":
+            if self.instruction is not None or self.device != "cpu" or self.simulation_task_id != 0:
+                raise ValueError("The supervised LIBERO example uses its recorded task and CPU.")
+        else:
             validate_instruction(self.instruction, self.kind)
-        elif self.instruction is not None:
-            raise ValueError("The simulation instruction comes from the selected task definition.")
+        if self.simulation_task_id != 0 and self.kind != "simulation":
+            raise ValueError("Select a benchmark task on a LIBERO simulation job.")
         if self.kind != "experiment" and self.comparison_instruction is not None:
             raise ValueError("Comparison instructions belong only to matched experiments.")
-        if self.kind not in {"baseline", "simulation", "training", "evaluate", "experiment"}:
+        if self.kind not in {"baseline", "simulation", "training", "evaluate", "experiment", "libero_training"}:
             raise ValueError("Unsupported job kind.")
         if self.device not in {"cpu", "cuda"} or not 0 <= self.seed <= 2147483647:
             raise ValueError("Invalid device or seed.")
@@ -113,7 +139,7 @@ class JobConfig:
             )
         if self.kind == "evaluate" and not self.checkpoint_job:
             raise ValueError("A parent training job ID is required for evaluation.")
-        if self.checkpoint_job and self.kind != "evaluate":
+        if self.checkpoint_job and self.kind not in {"evaluate", "simulation"}:
             raise ValueError("Use an evaluation job for inference with a saved checkpoint.")
 
 
@@ -298,7 +324,12 @@ class JobManager:
                 payload["checkpoint_sha256"] = request["weight_sha256"]
             payload["artifact_budget"] = storage["budget_by_category"]
             payload["storage_preflight"] = storage
-            if config.checkpoint_job:
+            if config.kind == "simulation" and config.checkpoint_job:
+                source = self.status(config.checkpoint_job, owner)
+                if source["kind"] != "libero_training" or source["state"] != "completed":
+                    raise ValueError("Select a completed LIBERO checkpoint from this session.")
+                payload["libero_checkpoint_dir"] = str(self.directory(config.checkpoint_job))
+            elif config.checkpoint_job:
                 source = self.status(config.checkpoint_job, owner)
                 if source["kind"] != "training" or source["state"] != "completed":
                     raise ValueError("Only your completed training checkpoints can be evaluated.")
@@ -369,17 +400,46 @@ class JobManager:
             (self.directory(job_id) / "cancel").touch()
 
     def export(self, job_id: str, owner: str) -> bytes:
-        if self.status(job_id, owner)["state"] not in TERMINAL:
+        status = self.status(job_id, owner)
+        if status["state"] not in TERMINAL:
             raise ValueError("Only finished jobs can be exported.")
         directory = self.directory(job_id)
         files = [p for p in directory.rglob("*") if p.is_file() and not p.is_symlink()]
         # Full training checkpoints are downloadable separately via operator storage.
-        delta = (directory / "checkpoint/checkpoint_manifest.json").exists()
-        files = [p for p in files if delta or "checkpoint" not in p.relative_to(directory).parts]
+        delta = (
+            status["kind"] != "libero_training"
+            and (directory / "checkpoint/checkpoint_manifest.json").exists()
+        )
+        libero_files = set()
+        if status["kind"] == "libero_training" and status["state"] == "completed":
+            libero_files = {
+                directory / "checkpoint/manifest.json",
+                directory / "checkpoint/delta.safetensors",
+            }
+        files = [
+            p for p in files
+            if delta or p in libero_files or "checkpoint" not in p.relative_to(directory).parts
+        ]
         if sum(p.stat().st_size for p in files) > 64 * 1024**2:
             raise ValueError("Browser exports are limited to 64 MiB.")
         buffer = BytesIO()
+        # The raw status includes the session owner hash. Export only public job measurements.
+        fields = (
+            "run_id", "kind", "state", "created_unix", "started_unix", "finished_unix",
+            "wall_seconds", "returncode", "peak_group_rss_kib_sampled", "largest_worker_process_rss_kib",
+            "peak_launcher_stack_rss_kib_sampled", "peak_artifact_bytes_sampled",
+            "artifact_bytes", "policy_requests", "control_steps", "task_success",
+            "rollout_termination", "video_saved", "model_files_present_at_preflight",
+            "resource_limit_phase", "worker_limit_mib", "container_limit_bytes",
+            "rollout_wall_seconds", "simulated_seconds", "inference_seconds",
+            "environment_step_seconds", "policy_load_seconds", "video_encoding_seconds",
+        )
+        summary = {field: status[field] for field in fields if field in status}
+        if status["kind"] == "simulation":
+            # Completed runs from older workers inferred this flag after the download.
+            summary["model_files_present_at_preflight"] = initial_model_cache_state(directory)
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("status.json", json.dumps(summary, indent=2, allow_nan=False) + "\n")
             for path in files:
                 if path.name != "status.json":
                     archive.write(path, path.relative_to(directory))

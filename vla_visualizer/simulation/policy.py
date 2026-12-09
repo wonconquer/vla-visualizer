@@ -22,7 +22,7 @@ class LiberoPolicy:
         self.policy = None
         self.request_index = 0
 
-    def load(self):
+    def load(self, checkpoint_dir=None):
         import torch
         from vla_visualizer.adapters.smolvla import (
             BACKBONE,
@@ -138,6 +138,14 @@ class LiberoPolicy:
             "statistics": self.stats,
         }
 
+        self.validated_instruction = None
+        if checkpoint_dir is not None:
+            from vla_visualizer.simulation.training import apply_checkpoint
+
+            self.metadata["trained_checkpoint"] = apply_checkpoint(
+                self.policy.model.action_out_proj, Path(checkpoint_dir), self.metadata
+            )
+
     def prepare(self, raw, instruction):
         from lerobot.envs.utils import preprocess_observation
 
@@ -153,6 +161,27 @@ class LiberoPolicy:
         }
         processed["task"] = [instruction]
         prepared = self.pre(processed)
+        if instruction != self.validated_instruction:
+            # The native preprocessor appends a newline before tokenization.
+            # Explicitly detect truncation so distinct student prompts cannot silently coincide.
+            stage = next(step for step in self.pre.steps if hasattr(step, "input_tokenizer"))
+            text = instruction if instruction.endswith("\n") else instruction + "\n"
+            expected_ids = stage.input_tokenizer(text, padding=False, truncation=False)["input_ids"]
+            tokens, mask = (
+                prepared["observation.language.tokens"],
+                prepared["observation.language.attention_mask"],
+            )
+            actual_ids = tokens[0][mask[0].bool()].cpu().tolist()
+            if len(expected_ids) > stage.max_length:
+                raise ValueError(
+                    f"The instruction exceeds the policy limit of {stage.max_length} tokens."
+                )
+            if actual_ids != expected_ids:
+                raise ValueError("The policy input tokens do not match the submitted instruction.")
+            self.metadata.update(
+                model_input_instruction=instruction, instruction_token_ids=actual_ids
+            )
+            self.validated_instruction = instruction
         for original, destination in CAMERA_MAP:
             if original not in images or tuple(prepared[destination].shape) != (1, 3, 256, 256):
                 raise ValueError(

@@ -12,6 +12,11 @@ not claim the SmolVLA architecture, pretrained weights, or SO100 dataset as new 
   the pinned dataset metadata identifies Apache-2.0 as its license. The included
   two images and episode-0 Parquet come from this revision. The license text is
   included in [third_party/Apache-2.0.txt](third_party/Apache-2.0.txt).
+- The LIBERO training exercise uses one camera pair, robot state and 50 expert
+  actions from episode 1401. The fixture includes the dataset license,
+  preprocessing description, source hashes and the reproducible feature extraction
+  for its pinned SmolVLA checkpoint. [LIBERO dataset](https://huggingface.co/datasets/lerobot/libero/tree/a1aaacb7f6cd6ee5fb43120f673cebb0cfea7dd4)
+  · [Fixture details](assets/training/libero_projection/README.md).
 - [SmolVLM2-500M-Video-Instruct](https://huggingface.co/HuggingFaceTB/SmolVLM2-500M-Video-Instruct):
   tokenizer/configuration revision `7b375e1b73b11138ff12fe22c8f2822d8fe03467`.
 

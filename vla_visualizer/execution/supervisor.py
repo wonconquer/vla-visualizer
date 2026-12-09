@@ -12,7 +12,7 @@ import time
 import tempfile
 
 from vla_visualizer.config import ROOT, bounded_setting, model_downloads_enabled
-from vla_visualizer.execution.jobs import atomic_json, read_json
+from vla_visualizer.execution.jobs import atomic_json, initial_model_cache_state, read_json
 from vla_visualizer.execution.memory import container_memory_files, memory_pressure
 
 
@@ -72,7 +72,7 @@ def supervise(directory: Path, python: str) -> None:
         simulation and config.get("device") == "cpu"
         and env.get("VLA_SIM_CPU_PROFILE", "compact") == "compact"
     )
-    budgets_to_watch = container_memory_files() if compact else []
+    budgets_to_watch = container_memory_files() if compact or config["kind"] == "libero_training" else []
     scratch = None
     try:
         if simulation and config.get("device") == "cpu":
@@ -83,8 +83,14 @@ def supervise(directory: Path, python: str) -> None:
                     OMP_NUM_THREADS="2", MKL_NUM_THREADS="2", OPENBLAS_NUM_THREADS="1",
                     MALLOC_ARENA_MAX="2", LP_NUM_THREADS="1",
                 )
+        if config["kind"] == "libero_training":
+            env.update(OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
         reported_phase = None
-        rss_limit = bounded_setting("VLA_MAX_RSS_MB", 2400 if compact else 16384, 256, 32768)
+        rss_limit = bounded_setting("VLA_MAX_RSS_MB", 16384, 256, 32768)
+        if compact:
+            rss_limit = min(rss_limit, 2250)
+        if config["kind"] == "libero_training":
+            rss_limit = min(rss_limit, 256)
         with (directory / "worker.log").open("wb") as log:
             process = subprocess.Popen(
                 [python, "-m", "vla_visualizer.execution.worker", str(directory)],
@@ -95,14 +101,8 @@ def supervise(directory: Path, python: str) -> None:
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
-            atomic_json(
-                directory / "status.json",
-                {
-                    **status,
-                    "state": "running",
-                    "started_unix": time.time(),
-                },
-            )
+            status.update(state="running", started_unix=time.time(), worker_limit_mib=rss_limit)
+            atomic_json(directory / "status.json", status)
             from vla_visualizer.execution.storage import usage, budgets
 
             budget = config.get("artifact_budget", budgets(config["kind"]))
@@ -185,7 +185,7 @@ def supervise(directory: Path, python: str) -> None:
             scratch.cleanup()
         if (
             reason != "completed"
-            and config["kind"] == "training"
+            and config["kind"] in {"training", "libero_training"}
             and not (directory / "result.json").exists()
         ):
             checkpoint = directory / "checkpoint"
@@ -211,7 +211,8 @@ def supervise(directory: Path, python: str) -> None:
                 "rollout_termination": reason,
                 "video_saved": False,
             }
-            for name in ("rollout.json", "resource_limit.json", "preflight.json"):
+            simulation_summary["model_files_present_at_preflight"] = initial_model_cache_state(directory)
+            for name in ("rollout.json", "resource_limit.json"):
                 path = directory / name
                 if not path.is_file():
                     continue
@@ -226,6 +227,18 @@ def supervise(directory: Path, python: str) -> None:
                         task_success=record.get("task_success"),
                         rollout_termination=record.get("termination") if reason == "completed" else reason,
                         video_saved=bool(record.get("video")),
+                        rollout_wall_seconds=record.get("wall_seconds"),
+                        simulated_seconds=record.get("simulator_seconds_excluding_warmup"),
+                        inference_seconds=sum(
+                            item["inference_seconds"] for item in record.get("requests", [])
+                            if "inference_seconds" in item
+                        ),
+                        environment_step_seconds=sum(
+                            item["env_step_wall_seconds"] for item in record.get("steps", [])
+                            if "env_step_wall_seconds" in item
+                        ),
+                        policy_load_seconds=record.get("policy", {}).get("load_seconds"),
+                        video_encoding_seconds=record.get("video_encoding_seconds"),
                     )
                 elif name == "resource_limit.json":
                     simulation_summary["resource_limit_phase"] = record.get("phase")
@@ -233,8 +246,6 @@ def supervise(directory: Path, python: str) -> None:
                         simulation_summary["worker_limit_mib"] = rss_limit
                         if "container_limit_bytes" in record:
                             simulation_summary["container_limit_bytes"] = record["container_limit_bytes"]
-                elif "model_blockers" in record:
-                    simulation_summary["model_files_present_at_preflight"] = not record["model_blockers"]
             print(
                 f"LIBERO {directory.name[:8]} | {reason} | "
                 + json.dumps(
@@ -256,6 +267,13 @@ def supervise(directory: Path, python: str) -> None:
                 "finished_unix": time.time(),
                 "wall_seconds": elapsed,
                 "peak_group_rss_kib_sampled": peak_rss,
+                # A short training job may finish between two supervisor samples.
+                # Each supervisor launches one worker. Linux reports the largest
+                # reaped process, including its accounted descendants, in KiB.
+                "largest_worker_process_rss_kib": (
+                    resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+                    if process and process.returncode is not None else None
+                ),
                 "returncode": process.returncode if process else None,
                 "peak_artifact_bytes_sampled": peak_bytes,
                 "artifact_bytes": sum(

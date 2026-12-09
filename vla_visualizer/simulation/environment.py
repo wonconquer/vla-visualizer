@@ -1,18 +1,18 @@
 """LeRobot 0.6.1 environment boundary. Only reset uses an official initial state."""
 
+import hashlib
 import importlib.util
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from vla_visualizer.simulation.tasks import active_task, task_spec
 from vla_visualizer.simulation.cpu_runtime import cpu_profile, prepare_scene_assets
 
 from vla_visualizer.config import path_setting
 from vla_visualizer.execution.jobs import atomic_json
 from vla_visualizer.simulation.compatibility import (
     SUITE,
-    TASK_ID,
-    TASK_NAME,
     verify_assets,
     assets_dir,
 )
@@ -23,6 +23,16 @@ def scene_rgb(observation):
     import numpy as np
 
     return np.ascontiguousarray(observation["pixels"]["image"][::-1, ::-1])
+
+
+def validate_scene(observation):
+    for camera in ("image", "image2"):
+        rgb = observation["pixels"][camera]
+        if (
+            rgb.shape != (256, 256, 3) or rgb.dtype.name != "uint8"
+            or not any(rgb[:, :, c].min() < rgb[:, :, c].max() for c in range(3))
+        ):
+            raise ValueError(f"Invalid genuine RGB observation from {camera}")
 
 
 def import_libero(render_assets=None, config=None):
@@ -56,7 +66,8 @@ def import_libero(render_assets=None, config=None):
 
 
 class LiberoEnvironment:
-    def __init__(self):
+    def __init__(self, task_id=None):
+        self.task = active_task() if task_id is None else task_spec(task_id)
         self.env = None
         self.asset_workspace = None
 
@@ -77,11 +88,15 @@ class LiberoEnvironment:
         from lerobot.envs.libero import LiberoEnv
 
         suite = benchmark.get_benchmark_dict()[SUITE](task_order_index=0)
-        if suite.get_task(TASK_ID).name != TASK_NAME:
+        native = suite.get_task(self.task.id)
+        if native.name != self.task.name:
             raise RuntimeError("Installed LIBERO task ID/order differs from the reviewed source.")
+        bddl = Path(suite.get_task_bddl_file_path(self.task.id))
+        if hashlib.sha256(bddl.read_bytes()).hexdigest() != self.task.bddl_sha256:
+            raise RuntimeError("Installed LIBERO goal definition differs from the reviewed source.")
         self.env = LiberoEnv(
             task_suite=suite,
-            task_id=TASK_ID,
+            task_id=self.task.id,
             task_suite_name=SUITE,
             obs_type="pixels_agent_pos",
             observation_height=256,
@@ -95,6 +110,7 @@ class LiberoEnvironment:
             hard_reset=not compact,
         )
         observation, info = self.env.reset(seed=seed)
+        validate_scene(observation)
         controller = self.env._env.robots[0].controller
         import numpy as np
 
@@ -104,6 +120,7 @@ class LiberoEnvironment:
             raise RuntimeError("OSC_POSE relative action scaling differs from the reviewed source.")
         self.controller_metadata = {
             "class": type(controller).__name__,
+            "task_bddl_sha256": self.task.bddl_sha256,
             "use_delta": bool(controller.use_delta),
             "input_min": np.asarray(controller.input_min).tolist(),
             "input_max": np.asarray(controller.input_max).tolist(),

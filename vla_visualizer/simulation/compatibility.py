@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 
+from vla_visualizer.simulation.tasks import active_task, task_spec
 from vla_visualizer.config import cache_dir as baseline_cache_dir, model_downloads_enabled, path_setting
 
 
@@ -29,7 +30,7 @@ ASSETS_REPO = "lerobot/libero-assets"
 ASSETS_REVISION = "0b3ea86be5fe169d0fd036ae63d1070ec09e90f6"
 SUITE = "libero_spatial"
 TASK_ID = 0
-TASK_NAME = "pick_up_the_black_bowl_between_the_plate_and_the_ramekin_and_place_it_on_the_plate"
+TASK_NAME = task_spec(TASK_ID).name
 INSTRUCTION = TASK_NAME.replace("_", " ")
 REQUIRED_VERSIONS = {
     "lerobot": "0.6.1",
@@ -76,7 +77,8 @@ def package_versions() -> dict:
     return versions
 
 
-def preflight() -> dict:
+def preflight(task_id=None) -> dict:
+    task = active_task() if task_id is None else task_spec(task_id)
     from vla_visualizer.adapters.smolvla_config import (
         BACKBONE,
         BACKBONE_FILES,
@@ -138,8 +140,9 @@ def preflight() -> dict:
         "model": MODEL,
         "revision": REVISION,
         "suite": SUITE,
-        "task_id": TASK_ID,
-        "instruction": INSTRUCTION,
+        "task_id": task.id,
+        "task_name": task.name,
+        "instruction": task.instruction,
         "versions": versions,
         "python_executable": sys.executable,
         "python_prefix": sys.prefix,
@@ -179,12 +182,13 @@ def verify_assets() -> dict:
     return manifest
 
 
-def worker_readiness() -> dict:
+def worker_readiness(task_id=0) -> dict:
     """Check the exact executable used by the simulation job supervisor."""
     import json
     import subprocess
     from vla_visualizer.config import ROOT, worker_python
 
+    task = task_spec(task_id)
     interpreter = worker_python("simulation")
     command = [
         interpreter,
@@ -193,7 +197,8 @@ def worker_readiness() -> dict:
     ]
     try:
         result = subprocess.run(
-            command, cwd=ROOT, capture_output=True, text=True, timeout=10, check=True
+            command, cwd=ROOT, capture_output=True, text=True, timeout=10, check=True,
+            env={**os.environ, "VLA_LIBERO_TASK_ID": str(task.id)},
         )
         return {
             **json.loads(result.stdout),
@@ -216,5 +221,5 @@ def worker_readiness() -> dict:
             "model": MODEL,
             "revision": REVISION,
             "suite": SUITE,
-            "task_id": TASK_ID,
+            "task_id": task.id,
         }

@@ -22,3 +22,4 @@ receipt.json
 .DS_Store
 *_receipt.json
 *.zip.sha256
+!assets/training/libero_projection/features.safetensors

@@ -488,6 +488,7 @@ def _job_feedback(job, owner, initial_state, refresh_terminal):
     names = {
         "baseline": "Real inference",
         "training": "Real training",
+        "libero_training": "LIBERO projection training",
         "simulation": "Simulation",
         "evaluate": "Trained-checkpoint inference",
         "experiment": "Matched instruction experiment",
@@ -544,14 +545,18 @@ def _job_feedback(job, owner, initial_state, refresh_terminal):
             st.warning(f"The job ended with status: {state.replace('_', ' ')}.")
     with st.expander("Developer details · run / configuration / diagnostics / downloads"):
         st.code(job, language=None)
-        st.json(present(status), expanded=False)
-        for name in ("error.json", "preflight.json", "simulation_setup.json", "render_probe.json",
-                     "task_render_probe.json", "stages.json", "resource_limit.json", "result.json"):
+        st.json(present({key: value for key, value in status.items() if key != "owner_hash"}), expanded=False)
+        for name in ("error.json", "initial_preflight.json", "preflight.json", "simulation_setup.json",
+                     "render_probe.json", "task_render_probe.json", "renderer_retry.json",
+                     "stages.json", "resource_limit.json", "result.json"):
             if (directory / name).exists():
                 st.json(present(read_json(directory / name)), expanded=False)
         if status["kind"] == "simulation" and status["state"] == "failed":
             st.caption("For the worker traceback, see worker.log in the run's ZIP.")
-        if status["state"] in TERMINAL:
+        if status["state"] in TERMINAL and st.button(
+            "Prepare run download (ZIP)", key=f"prepare_export_{job}",
+            help="Includes the run’s public status.json, diagnostics and saved results.",
+        ):
             try:
                 archive = manager().export(job, owner)
             except ValueError as exc:
@@ -564,7 +569,7 @@ def _job_feedback(job, owner, initial_state, refresh_terminal):
                     "Download completed artifacts (ZIP)",
                     archive,
                     file_name=f"{job}.zip",
-                    key="job_download",
+                    key=f"job_download_{job}", on_click="ignore",
                 )
 
 
@@ -982,7 +987,17 @@ def main():
         st.button("Inspect this stage’s code", on_click=open_stage_code, key="open_stage_code")
         learning.next_page("Intermediate")
     elif page == "Intermediate":
-        learning.activity()
+        activity = st.radio(
+            "Intermediate activity", ["Compare SO100 instructions", "Run a LIBERO instruction"],
+            horizontal=True, key="intermediate_activity",
+        )
+        if activity == "Compare SO100 instructions":
+            learning.activity()
+        else:
+            from vla_visualizer.ui.libero_activity import render_instruction_activity
+
+            render_instruction_activity(owner, manager())
+            learning.next_page("Advanced")
     elif page == "Advanced":
         consume_completed(owner)
         st.caption(
@@ -991,11 +1006,15 @@ def main():
         )
         track = st.radio(
             "Advanced activity",
-            ["Authored experiment", "Design a test on recorded actions", "Training and checkpoints"],
+            ["Authored experiment", "Design a test on recorded actions", "Training and checkpoints", "Train a LIBERO policy"],
             horizontal=True,
             key="_experiment_track",
         )
-        if track == "Training and checkpoints":
+        if track == "Train a LIBERO policy":
+            from vla_visualizer.ui.libero_activity import render_training_activity
+
+            render_training_activity(owner, manager(), consume_completed(owner), job_feedback)
+        elif track == "Training and checkpoints":
             st.title("Training and checkpoints")
             st.write(
                 "What changes when you train only the output projection? Inspect the recorded "

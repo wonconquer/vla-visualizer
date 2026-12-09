@@ -143,7 +143,12 @@ def main(directory: Path) -> int:
             from vla_visualizer.execution.experiment import execute
 
             execute(directory, config, baseline, progress)
+        elif config["kind"] == "libero_training":
+            from vla_visualizer.simulation.training import train
+
+            train(directory, config)
         elif config["kind"] == "simulation":
+            os.environ["VLA_LIBERO_TASK_ID"] = str(config.get("simulation_task_id", 0))
             from vla_visualizer.simulation.preparation import prepare_rollout
 
             backend = prepare_rollout(
@@ -162,6 +167,10 @@ def main(directory: Path) -> int:
             (train if config["kind"] == "training" else evaluate)(directory, config)
         return 0
     except Exception as exc:
+        if config["kind"] == "simulation" and not isinstance(exc, Cancelled):
+            from vla_visualizer.simulation.preparation import retry_failed_reset
+
+            retry_failed_reset(directory)
         import traceback
 
         traceback.print_exc()
