@@ -25,7 +25,7 @@ def test_selected_instruction_reaches_actual_model(monkeypatch):
     monkeypatch.setenv('VLA_ARTIFACT_DIR',str(destination))
     manager.clear()
     app=AppTest.from_file(ROOT/'app.py',default_timeout=60).run()
-    app.radio(key="_learning_page").set_value("Explore a Model").run()
+    app.radio(key="_learning_page").set_value("Beginner").run()
     assert not app.exception
     instruction=INSTRUCTION_EXAMPLES[1][1]
     app.selectbox(key="instruction_example_baseline").select(instruction).run()

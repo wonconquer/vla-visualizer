@@ -539,7 +539,7 @@ def _job_feedback(job, owner, initial_state, refresh_terminal):
 
 def render_observation_and_output(observation, instruction, data):
     inputs, output = st.columns(2)
-    with inputs:
+    with inputs.container(border=True):
         st.subheader("Selected inputs")
         st.write(instruction)
         if observation is None:
@@ -557,7 +557,7 @@ def render_observation_and_output(observation, instruction, data):
             with st.expander("Recorded task and robot state"):
                 st.write(observation.instruction)
                 st.write(list(observation.state))
-    with output:
+    with output.container(border=True):
         st.subheader("Measured output")
         if data is None:
             st.info("Run inference or open a recorded capture to see the action chunk.")
@@ -633,13 +633,15 @@ def render_explorer(kind, owner):
         st.session_state.pop("education_observation", None)
     examples = INSTRUCTION_EXAMPLES if kind == "baseline" else INSTRUCTION_EXAMPLES[:1]
     instructions = [value for _, value in examples]
-    prompt, execute = st.columns([3, 1])
+    prompt, result_panel = st.columns(2)
     instruction = prompt.selectbox(
         "Instruction example",
         instructions,
         format_func=lambda value: next(label for label, text in examples if value == text),
         key=f"instruction_example_{kind}",
     )
+    execute = result_panel.container(border=True)
+    execute.caption("Inference and recorded results" if kind == "baseline" else "Training controls")
     if execute.button(
         {
             "baseline": "Run inference with selected instruction",
@@ -861,7 +863,7 @@ def worker_settings(owner):
                 st.session_state["education_run"] = load_run(imported.getvalue())
                 from vla_visualizer.ui.learning import go
 
-                go("Explore a Model")
+                go("Beginner")
                 st.rerun()
             except ValueError as exc:
                 st.error(present(str(exc)))
@@ -919,39 +921,56 @@ def main():
 
     st.set_page_config(page_title="VLA Model Explorer and Visualizer", page_icon="◈", layout="wide")
     st.markdown(
-        """<style>.block-container{max-width:1500px;padding-top:1.6rem}
-        [data-testid="stMetric"]{background:#f5f7fc;padding:12px;border-radius:10px}
-        h1{letter-spacing:-.04em}div[data-testid="stVerticalBlock"]{gap:.65rem}</style>""",
+        """<style>
+        .block-container{max-width:1440px;padding-top:3.4rem}
+        h1{letter-spacing:-.035em}
+        [data-testid="stMetric"]{background:#edf5f6;padding:.75rem;border-radius:.6rem}
+        [data-testid="stVerticalBlockBorderWrapper"]{border-color:#d6e1e8}
+        .st-key-_learning_page [role="radiogroup"]{gap:.4rem 1.15rem}
+        .st-key-_learning_page label{padding:.32rem .45rem}
+        </style>""",
         unsafe_allow_html=True,
     )
+    st.caption("ECE525 · VLA Model Explorer")
     owner = st.session_state.setdefault("job_owner", uuid.uuid4().hex)
     page = learning.navigation()
-    if page == "Start Here":
-        learning.introduction()
-        learning.beginner()
-    elif page == "Explore a Model":
-        st.title(page)
-        st.caption(
-            "Beginner to Intermediate · Trace what the model sees and how it predicts actions."
-        )
+    if page == "Overview":
+        with st.container(border=True):
+            learning.introduction()
+        learning.next_page("Beginner")
+    elif page == "Beginner":
+        with st.expander("Beginner lesson · observations, instructions, and actions"):
+            learning.beginner()
+        st.title("Explore SmolVLA")
+        st.caption("Trace what the model sees and how it predicts actions.")
         render_explorer("baseline", owner)
-        learning.next_page("Experiments")
-    elif page == "Simulation":
-        render_simulation(owner)
-        learning.next_page("Experiments")
-    elif page == "Experiments":
+        learning.next_page("Intermediate")
+    elif page == "Intermediate":
+        with st.container(border=True):
+            learning.activity()
+    elif page == "Advanced":
         consume_completed(owner)
-        st.title(page)
-        track = learning.experiment_navigation()
+        track = st.radio(
+            "Advanced activity",
+            ["Authored experiment", "Training and checkpoints"],
+            horizontal=True,
+            key="_experiment_track",
+        )
         if track == "Training and checkpoints":
+            st.title("Training and checkpoints")
             render_explorer("training", owner)
         else:
-            learning.activity(advanced=track == "Authored experiment")
+            with st.container(border=True):
+                learning.activity(advanced=True)
+        learning.next_page("Simulation")
+    elif page == "Simulation":
+        render_simulation(owner)
+        learning.next_page("Developer View")
     else:
         learning.developer()
         worker_settings(owner)
     job = st.session_state.get("active_job")
-    if page in {"Start Here", "Developer View"} and job:
+    if page in {"Overview", "Developer View"} and job:
         consume_completed(owner)
         with st.expander("Current job"):
             job_feedback(job, owner)

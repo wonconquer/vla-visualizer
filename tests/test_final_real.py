@@ -41,8 +41,7 @@ def test_real_learning_training_and_checkpoint():
         manager.cancel(job, owner)
         raise AssertionError("Bounded worker deadline exceeded")
 
-    app.radio(key="_learning_page").set_value("Experiments").run()
-    app.radio(key="_experiment_track").set_value("Guided comparison").run()
+    app.radio(key="_learning_page").set_value("Intermediate").run()
     app.text_area(key="_notebook_intermediate_hypothesis").set_value(
         "Wording may change tokens and some predicted targets."
     ).run()
@@ -92,8 +91,7 @@ def test_real_learning_training_and_checkpoint():
         )
     app.button(key="open_guided_recording").click().run()
     assert not app.exception
-    app.radio(key="_learning_page").set_value("Experiments").run()
-    app.radio(key="_experiment_track").set_value("Authored experiment").run()
+    app.radio(key="_learning_page").set_value("Advanced").run()
     authored = "Lift the cube carefully and place it inside the box."
     app.text_area(key="_notebook_advanced_hypothesis").set_value(
         "The authored wording changes language tokens; action differences may be small."
@@ -134,7 +132,7 @@ def test_real_learning_training_and_checkpoint():
     assert app.session_state["education_run"].read()["manifest"]["instruction"] == authored
     assert len(list(manager.root.glob("*/status.json"))) == count
     # Reconstruction is explicitly a new bounded job, never silently base inference.
-    app.radio(key="_learning_page").set_value("Experiments").run()
+    app.radio(key="_learning_page").set_value("Advanced").run()
     app.radio(key="_experiment_track").set_value("Training and checkpoints").run()
     before_training = manager.inventory()
     app.button(key="start_job").click().run()
@@ -173,8 +171,7 @@ def test_real_learning_training_and_checkpoint():
     fresh = AppTest.from_file(ROOT / "app.py", default_timeout=60)
     fresh.session_state["job_owner"] = owner
     fresh.run()
-    fresh.radio(key="_learning_page").set_value("Experiments").run()
-    fresh.radio(key="_experiment_track").set_value("Authored experiment").run()
+    fresh.radio(key="_learning_page").set_value("Advanced").run()
     fresh.selectbox(key="reopen_trial_advanced").select(advanced).run()
     fresh.button(key="reopen_trial_button_advanced").click().run()
     assert not fresh.exception
@@ -239,11 +236,10 @@ def test_actual_experiment_busy_and_cancelled():
     out.mkdir(parents=True, exist_ok=True)
     manager = JobManager()
     app = AppTest.from_file(ROOT / "app.py", default_timeout=45).run()
-    app.radio(key="_learning_page").set_value("Explore a Model").run()
+    app.radio(key="_learning_page").set_value("Beginner").run()
     app.button(key="saved_full_loop").click().run()
     snapshot = app.session_state["education_run"].snapshot
-    app.radio(key="_learning_page").set_value("Experiments").run()
-    app.radio(key="_experiment_track").set_value("Authored experiment").run()
+    app.radio(key="_learning_page").set_value("Advanced").run()
     app.button(key="run_advanced").click().run()
     assert not app.exception
     job = app.session_state["trial_advanced"]["job_id"]

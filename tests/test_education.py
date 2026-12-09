@@ -59,7 +59,7 @@ def test_all_real_capture_views_and_play_without_inference(monkeypatch):
     monkeypatch.setattr(InferenceRunner,'run_inference',forbidden)
     monkeypatch.setattr(InferenceRunner,'load',forbidden)
     app = AppTest.from_file(ROOT/'app.py', default_timeout=30).run()
-    app.radio(key="_learning_page").set_value("Explore a Model").run()
+    app.radio(key="_learning_page").set_value("Beginner").run()
     assert not app.exception
     assert app.selectbox(key='education_model').options==['SmolVLA']
     assert app.selectbox(key="instruction_example_baseline")
@@ -115,8 +115,8 @@ def test_probe_does_not_change_rng_flags_or_parameters():
 
 def test_training_ui_has_frozen_scope_and_update_views():
     app=AppTest.from_file(ROOT/'app.py',default_timeout=30).run()
-    app.radio(key="_learning_page").set_value("Explore a Model").run()
-    app.radio(key="_learning_page").set_value("Experiments").run()
+    app.radio(key="_learning_page").set_value("Beginner").run()
+    app.radio(key="_learning_page").set_value("Advanced").run()
     app.radio(key="_experiment_track").set_value("Training and checkpoints").run()
     app.button(key='saved_training').click().run()
     for phase in ['forward','objective','loss','backward','update','next']:

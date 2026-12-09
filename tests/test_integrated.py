@@ -203,7 +203,7 @@ def test_dataset_real_frames_mask_and_ui_no_model_work(monkeypatch):
 
     monkeypatch.setattr(JobManager, "submit", forbidden)
     app = AppTest.from_file(ROOT / "app.py", default_timeout=40).run()
-    app.radio(key="_learning_page").set_value("Explore a Model").run()
+    app.radio(key="_learning_page").set_value("Beginner").run()
     app.selectbox(key="education_scenario_baseline").select("SO100 · dataset episode/frame exploration").run()
     assert not app.exception
     app.slider(key="dataset_frame").set_value(120).run()

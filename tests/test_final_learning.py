@@ -78,38 +78,36 @@ def test_fresh_learning_route_feedback_persistence_and_no_workers(monkeypatch):
     assert any("vision-language-action" in e.value for e in app.markdown)
     app.selectbox(key="study_architecture").select("OpenVLA").run()
     assert not any(widget.key == "education_model" for widget in app.selectbox)
-    assert app.radio(key="_learning_page").value == "Start Here"
+    assert app.radio(key="_learning_page").value == "Overview"
+    app.button(key="continue_Beginner").click().run()
     app.radio(key="beginner_goal").set_value("Instruction").run()
     app.radio(key="beginner_outcome").set_value("Simulator step record and updated scene").run()
     app.button(key="beginner_check").click().run()
     assert any("Correct" in e.value for e in app.success)
-    app.button(key="continue_Explore a Model").click().run()
     assert app.selectbox(key="education_model").options == ["SmolVLA"]
-    app.button(key="continue_Experiments").click().run()
-    app.radio(key="_experiment_track").set_value("Authored experiment").run()
+    app.button(key="continue_Intermediate").click().run()
+    app.button(key="continue_Advanced").click().run()
     app.text_area(key="_notebook_advanced_hypothesis").set_value(
         "A wording change may change the chunk."
     ).run()
     app.text_input(key="_notebook_advanced_instruction").set_value(
         "Lift the cube carefully and place it inside the box."
     ).run()
-    app.radio(key="_learning_page").set_value("Experiments").run()
-    app.radio(key="_experiment_track").set_value("Guided comparison").run()
+    app.radio(key="_learning_page").set_value("Intermediate").run()
     app.radio(key="interpretation_answer").set_value(
         "How predictions change under matched inputs"
     ).run()
     app.button(key="interpretation_check").click().run()
     assert any("Correct" in e.value for e in app.success)
-    app.radio(key="_learning_page").set_value("Experiments").run()
-    app.radio(key="_experiment_track").set_value("Authored experiment").run()
+    app.radio(key="_learning_page").set_value("Advanced").run()
     assert (
         app.text_area(key="_notebook_advanced_hypothesis").value
         == "A wording change may change the chunk."
     )
     assert app.text_input(key="_notebook_advanced_instruction").value.startswith("Lift the cube")
-    app.radio(key="_learning_page").set_value("Explore a Model").run()
+    app.radio(key="_learning_page").set_value("Beginner").run()
     app.button(key="saved_full_loop").click().run()
-    app.button(key="open_developer").click().run()
+    app.radio(key="_learning_page").set_value("Developer View").run()
     for stage in SOURCES:
         app.selectbox(key="developer_stage").select(stage).run()
         assert not app.exception, stage
@@ -133,8 +131,7 @@ def test_trial_reruns_and_repeated_clicks_do_not_duplicate_jobs(tmp_path, monkey
         "vla_visualizer.execution.jobs.subprocess.Popen", lambda *a, **kw: launches.append(a)
     )
     app = AppTest.from_file(ROOT / "app.py", default_timeout=45).run()
-    app.radio(key="_learning_page").set_value("Experiments").run()
-    app.radio(key="_experiment_track").set_value("Authored experiment").run()
+    app.radio(key="_learning_page").set_value("Advanced").run()
     text = "Lift the cube carefully and place it inside the box."
     app.text_input(key="_notebook_advanced_instruction").set_value(text).run()
     app.button(key="run_advanced").click().run()
@@ -185,7 +182,8 @@ def test_simulation_recheck_updates_gate_without_submitting(monkeypatch):
     app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
     app.radio(key="_learning_page").set_value("Simulation").run()
     assert app.button(key="start_simulation").disabled
-    assert any("hf-libero==0.1.4" in item.value for item in app.warning)
+    assert any("missing required simulator packages" in item.value for item in app.warning)
+    assert any("hf-libero==0.1.4" in item.value for item in app.markdown)
     app.button(key="recheck_simulation").click().run()
     assert not app.exception
     assert not app.button(key="start_simulation").disabled
@@ -218,8 +216,7 @@ def test_previous_comparison_stays_labeled_during_new_request(tmp_path, monkeypa
     app = AppTest.from_file(ROOT / "app.py", default_timeout=30)
     app.session_state["job_owner"] = owner
     app.run()
-    app.radio(key="_learning_page").set_value("Experiments").run()
-    app.radio(key="_experiment_track").set_value("Authored experiment").run()
+    app.radio(key="_learning_page").set_value("Advanced").run()
     app.button(key="reopen_trial_button_advanced").click().run()
     app.button(key="run_advanced").click().run()
     assert not app.exception

@@ -90,16 +90,16 @@ def test_primary_ui_selectors_and_recorded_replay_never_infer(monkeypatch, tmp_p
     monkeypatch.setenv("VLA_ARTIFACT_DIR", str(tmp_path))
     app = AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
     assert not app.exception
-    app.radio(key="_learning_page").set_value("Explore a Model").run()
+    app.radio(key="_learning_page").set_value("Beginner").run()
     assert app.selectbox(key="education_model").value == "smolvla"
     assert app.selectbox(key="instruction_example_baseline").value == "Pick up the cube and place it in the box."
     assert not app.get("graphviz_chart")
     app.radio(key="_learning_page").set_value("Simulation").run()
     assert not app.exception and app.button(key="start_simulation").disabled
-    app.radio(key="_learning_page").set_value("Experiments").run()
+    app.radio(key="_learning_page").set_value("Advanced").run()
     app.radio(key="_experiment_track").set_value("Training and checkpoints").run()
     assert not app.exception
-    app.radio(key="_learning_page").set_value("Explore a Model").run()
+    app.radio(key="_learning_page").set_value("Beginner").run()
     app.button(key="saved_evidence").click().run()
     assert not app.exception
     identity = app.session_state["education_run"].run_id

@@ -36,7 +36,7 @@ def test_actual_english_workflows(monkeypatch):
         raise AssertionError("Real worker did not finish within the validation deadline")
 
     app = AppTest.from_file(ROOT / "app.py", default_timeout=45).run()
-    app.radio(key="_learning_page").set_value("Explore a Model").run()
+    app.radio(key="_learning_page").set_value("Beginner").run()
     assert not app.exception
     app.selectbox(key="education_scenario_baseline").select(
         "SO100 · dataset episode/frame exploration"

@@ -58,6 +58,10 @@ async def verify(args):
             "heading", name="Learn how a robot turns observations into actions"
         ).wait_for()
         await screenshot("01_start_here")
+        await navigate("Beginner")
+        await page.get_by_text(
+            "Beginner lesson · observations, instructions, and actions", exact=True
+        ).click()
         await page.get_by_role("radio", name="Instruction", exact=True).check()
         await page.get_by_role(
             "radio", name="Simulator step record and updated scene", exact=True
@@ -65,7 +69,7 @@ async def verify(args):
         await page.get_by_role("button", name="Check understanding", exact=True).click()
         await page.get_by_text("Correct. Language specifies the goal.", exact=False).wait_for()
         await screenshot("02_beginner")
-        await navigate("Experiments")
+        await navigate("Intermediate")
         await page.get_by_role(
             "button", name="Open verified recorded comparison", exact=True
         ).click()
@@ -78,7 +82,7 @@ async def verify(args):
             await page.get_by_role("button", name="Run guided comparison", exact=True).click()
             await completed("Matched experiment")
             await screenshot("04_guided_live_result")
-        await page.get_by_role("radio", name="Authored experiment", exact=True).check()
+        await navigate("Advanced")
         await page.get_by_role("textbox", name="Your hypothesis", exact=True).fill(
             "The authored wording may change language tokens and predicted targets."
         )
@@ -105,7 +109,7 @@ async def verify(args):
             download = await download_info.value
             await download.save_as(str(args.output / "authored_notebook.json"))
         await screenshot("05_advanced")
-        await navigate("Explore a Model")
+        await navigate("Beginner")
         before = jobs()
         await page.get_by_role("button", name="Open recorded 10-iteration loop", exact=True).click()
         frame = page.frame_locator('iframe[title*="smolvla_pipeline"]')
@@ -118,8 +122,8 @@ async def verify(args):
         await frame.locator("#inspector").wait_for(state="visible")
         await screenshot("07_pinned")
         await page.keyboard.press("Escape")
-        await navigate("Start Here")
-        await navigate("Explore a Model")
+        await navigate("Overview")
+        await navigate("Beginner")
         await glyph.scroll_into_view_if_needed()
         await glyph.focus()
         await preview.wait_for(state="visible")
@@ -143,13 +147,13 @@ async def verify(args):
         await page.set_viewport_size({"width": 1024, "height": 900})
         await screenshot("08_narrow_pipeline")
         await page.set_viewport_size(result["viewport"])
-        await page.get_by_role("button", name="Developer View", exact=True).click()
+        await navigate("Developer View")
         await screenshot("09_developer")
         assert not re.search(
             r"/(?:data|home)/[A-Za-z0-9_]", await page.locator("body").inner_text()
         )
         if args.execute:
-            await navigate("Experiments")
+            await navigate("Advanced")
             await page.get_by_role("radio", name="Training and checkpoints", exact=True).check()
             await page.get_by_role("button", name="Start tiny training", exact=True).click()
             await completed("Real training")

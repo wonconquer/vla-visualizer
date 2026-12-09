@@ -18,8 +18,7 @@ from vla_visualizer.inference.observations import read_observation
 from vla_visualizer.inference.replay import language_rows, load_run, state_rows
 from vla_visualizer.ui.presentation import present
 
-PAGES = ["Start Here", "Explore a Model", "Simulation", "Experiments"]
-EXPERIMENTS = ["Guided comparison", "Authored experiment", "Training and checkpoints"]
+PAGES = ["Overview", "Beginner", "Intermediate", "Advanced", "Simulation", "Developer View"]
 GUIDED_INSTRUCTION = "Place the cube into the box."
 REFERENCES = {
     "SmolVLA": "https://arxiv.org/abs/2506.01844",
@@ -29,54 +28,29 @@ REFERENCES = {
 }
 
 
-def go(page, experiment=None):
+def go(page):
     st.session_state["learning_page"] = page
-    st.session_state["developer_open"] = False
     st.session_state["edu_playing"] = False
-    if experiment is not None:
-        st.session_state["experiment_track"] = experiment
 
 
 def navigation():
     state = st.session_state
     if state.get("learning_page") not in PAGES:
-        go("Start Here")
+        go("Overview")
     state["_learning_page"] = state["learning_page"]
 
     def selected():
         go(state["_learning_page"])
 
-    st.sidebar.title("VLA Model Explorer")
-    st.sidebar.radio("Explore the lab", PAGES, key="_learning_page", on_change=selected)
-    if state.get("developer_open"):
-        st.sidebar.button(
-            "Back to " + state["learning_page"], on_click=go, args=(state["learning_page"],)
-        )
-        return "Developer View"
-
-    def open_developer():
-        state.update(developer_open=True, edu_playing=False)
-
-    st.sidebar.button("Developer View", key="open_developer", on_click=open_developer)
-    return state["learning_page"]
-
-
-def experiment_navigation():
-    st.session_state["_experiment_track"] = st.session_state.setdefault(
-        "experiment_track", EXPERIMENTS[0]
-    )
-
-    def selected():
-        st.session_state["experiment_track"] = st.session_state["_experiment_track"]
-        st.session_state["edu_playing"] = False
-
-    return st.radio(
-        "Choose an activity",
-        EXPERIMENTS,
+    st.radio(
+        "Learning pages",
+        PAGES,
+        key="_learning_page",
         horizontal=True,
-        key="_experiment_track",
+        label_visibility="collapsed",
         on_change=selected,
     )
+    return state["learning_page"]
 
 
 def notebook(label, key, default="", multiline=True):
@@ -93,9 +67,8 @@ def notebook(label, key, default="", multiline=True):
     return st.text_input(label, key=widget, on_change=save, max_chars=256)
 
 
-def next_page(page, experiment=None):
-    label = experiment or page
-    st.button("Continue to " + label, key="continue_" + label, on_click=go, args=(page, experiment))
+def next_page(page):
+    st.button("Continue to " + page, key="continue_" + page, on_click=go, args=(page,))
 
 
 def introduction():
@@ -126,7 +99,7 @@ def simple_diagram():
         unsafe_allow_html=True,
     )
     st.caption(
-        "Conceptual information dependencies. The branches do not claim simultaneous sensor acquisition or concurrent model calls. Open Explore a Model for the measured SmolVLA pipeline."
+        "Conceptual information dependencies. The branches do not claim simultaneous sensor acquisition or concurrent model calls. Open Beginner for the measured SmolVLA pipeline."
     )
 
 
@@ -251,9 +224,8 @@ def beginner():
                 "The instruction specifies the goal. A predicted chunk describes what the policy would command. Only an actual simulator step record and updated scene show execution. Try again using those distinctions."
             )
     st.write(
-        "Next, open a real recorded loop and follow the independent camera, language and state branches in Explore a Model."
+        "Open a recorded loop below and follow the independent camera, language and state branches."
     )
-    next_page("Explore a Model")
 
 
 def _trial_manager():
@@ -319,7 +291,7 @@ def trial_feedback(key):
 
 
 def _trial_body(key, initial_state):
-    if st.session_state.get("learning_page") == "Explore a Model":
+    if st.session_state.get("learning_page") == "Beginner":
         st.rerun()
     trial = st.session_state.get("trial_" + key)
     if not trial:
@@ -450,7 +422,7 @@ def show_comparison(pair, key, trial=None):
 
     def inspect_variation():
         st.session_state["education_run"] = load_run(json.dumps(pair["variation"]))
-        go("Explore a Model")
+        go("Beginner")
 
     st.button(
         "Inspect this variation in the explorer",
@@ -595,9 +567,7 @@ def activity(advanced=False):
                 st.info(
                     "The valid claim concerns predicted actions on this recorded input. There is no simulator outcome here, and one sample cannot establish general performance."
                 )
-        next_page("Experiments", "Authored experiment")
-    else:
-        next_page("Experiments", "Training and checkpoints")
+        next_page("Advanced")
 
 
 SOURCES = {
@@ -664,7 +634,7 @@ def developer():
         st.session_state["developer_stage"] = current
 
     def select_source_stage():
-        if st.session_state.get("learning_page") == "Explore a Model":
+        if st.session_state.get("education_run"):
             st.session_state.update(
                 edu_stage=st.session_state["developer_stage"],
                 edu_playing=False,
@@ -698,7 +668,7 @@ def developer():
     if run:
         data = run.read()
         st.caption(
-            "Evidence source: the last opened dataset-inference capture. Source selection synchronizes with Explore / Inference; training events are shown in the Training view."
+            "Evidence source: the last opened dataset-inference capture. Source selection also updates the Beginner explorer. Training events are available in Advanced."
         )
         from vla_visualizer.ui.pipeline_evidence import enrich
 

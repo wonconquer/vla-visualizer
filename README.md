@@ -4,6 +4,12 @@ An interactive lab for following recorded images, instructions, and robot state
 through SmolVLA, from token representations to a 50-action chunk. Lessons include
 a real captured inference loop and a matched instruction comparison.
 
+**Overview** introduces the model. **Beginner** combines the foundations lesson
+with the measured architecture explorer. **Intermediate** compares two recorded
+instructions. **Advanced** supports authored experiments, training, and checkpoint
+evaluation. **Simulation** shows LIBERO readiness and execution. **Developer View**
+contains diagnostics and source references.
+
 ## Streamlit Community Cloud
 
 The app entry point is `app.py` at the repository root. Use `wonconquer/vla-visualizer`
@@ -56,7 +62,7 @@ and replay controls do not submit model jobs.
 
 The experiment trains only the output projection, using native conditional flow matching and
 actual recorded targets. A small delta references the immutable base; it is not a standalone
-model and does not demonstrate improved performance. Use **Training → Saved training checkpoint
+model and does not demonstrate improved performance. Use **Advanced → Training and checkpoints → Saved training checkpoint
 → Run inference with saved checkpoint** in the same UI session. Save the private session receipt
 to reopen results after a restart. CLI evaluation commands are in the current launch guide.
 

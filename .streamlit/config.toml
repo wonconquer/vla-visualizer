@@ -1,5 +1,9 @@
-[browser]
-gatherUsageStats = false
+[theme]
+base = "light"
+primaryColor = "#007C78"
+backgroundColor = "#EEF4F7"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#142D47"
 
 [server]
 maxUploadSize = 12

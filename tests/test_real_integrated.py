@@ -22,7 +22,7 @@ def test_actual_ui_selection_and_replay(monkeypatch):
     monkeypatch.setenv("VLA_ARTIFACT_DIR", str(destination))
     manager.clear()
     app = AppTest.from_file(ROOT / "app.py", default_timeout=45).run()
-    app.radio(key="_learning_page").set_value("Explore a Model").run()
+    app.radio(key="_learning_page").set_value("Beginner").run()
     app.selectbox(key="education_scenario_baseline").select("SO100 · dataset episode/frame exploration").run()
     app.slider(key="dataset_frame").set_value(120).run()
     instruction = "Move the cube into the box."
@@ -74,7 +74,7 @@ def test_actual_ui_selection_and_replay(monkeypatch):
     app.button(key="edu_pause").click().run()
     assert app.session_state["education_run"].snapshot == snapshot
     assert len(list(destination.glob("*/status.json"))) == count
-    app.radio(key="_learning_page").set_value("Experiments").run()
+    app.radio(key="_learning_page").set_value("Advanced").run()
     app.radio(key="_experiment_track").set_value("Training and checkpoints").run()
     app.button(key="saved_training").click().run()
     for stage in ["forward", "objective", "loss", "backward", "update", "next"]:

@@ -23,7 +23,7 @@ streamlit run app.py
 
 Streamlit will provide its own app URL. The bundled lessons, model architecture,
 recorded instruction comparison and captured inference do not require any model
-download, lab path, SSH session, or dataset cache. Use **Open recorded 10-iteration
+download, lab path, SSH session, or dataset cache. In **Beginner**, use **Open recorded 10-iteration
 loop** to inspect measured feature maps. Hover or focus previews a token; click
 or Enter pins the measurement.
 
@@ -40,3 +40,9 @@ See [simulation setup and staged verification](SIMULATION_AND_NAVIGATION.md).
 The Simulation page reports actual readiness for the worker interpreter.
 Deployment startup and model or simulator performance must be verified
 separately on the issued Community Cloud URL.
+
+The lab's recorded CPU runs sampled about 3 GiB of peak process-group memory
+for checkpoint inference and about 4.9 GiB for two-step training. These
+measurements used the existing lab PyTorch build. They establish no memory
+requirement or successful run on Community Cloud. If a public job stops,
+check the app and worker logs for its first failure.

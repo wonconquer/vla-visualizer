@@ -19,8 +19,8 @@ async def verify(url, output):
             record_video_size={"width": 1440, "height": 1000},
         )
         await page.goto(url)
-        await page.get_by_role("radio", name="Explore a Model", exact=True).check()
-        await page.get_by_role("heading", name="Explore a Model", exact=True).wait_for()
+        await page.get_by_role("radio", name="Beginner", exact=True).check()
+        await page.get_by_role("heading", name="Explore SmolVLA", exact=True).wait_for()
         await page.frame_locator('iframe[title*="smolvla_pipeline"]').locator("svg").wait_for()
 
         async def shot(name):
@@ -65,9 +65,11 @@ async def verify(url, output):
         await shot("06_dataset_other_frame")
         await choose("Instruction example", "Sentence variation 3 · task success not verified")
         await shot("07_instruction_example")
-        await page.get_by_role("radio", name="Experiments", exact=True).check()
+        await page.get_by_role("radio", name="Advanced", exact=True).check()
         await page.get_by_role("radio", name="Training and checkpoints", exact=True).check()
-        await page.get_by_role("button", name="Open recorded training experiment", exact=True).click()
+        await page.get_by_role(
+            "button", name="Open recorded training experiment", exact=True
+        ).click()
         await choose("Current training stage", "Optimizer update")
         await shot("04_training_update")
         await page.get_by_role("radio", name="Simulation", exact=True).check()

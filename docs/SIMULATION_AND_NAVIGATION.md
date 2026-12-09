@@ -1,7 +1,8 @@
 # Simulation and learning navigation
 
-## Application routes
+## Application routes from the December 9 verification
 
+- For the deployment revision's six-page navigation, see the [Community Cloud guide](COMMUNITY_CLOUD.md).
 - **Start Here** introduces VLA models and includes the Beginner knowledge check.
 - **Explore a Model** pairs a recorded SO100 observation and instruction with the measured gripper target from the selected capture. The capture retains its own sample and instruction. Open the recorded 10-iteration loop to inspect captured values in the pipeline.
 - **Simulation** places LIBERO Spatial task 0, **Run simulation**, **Recheck**, and the scene in one row. Live frames carry the active run identity. Saved playback carries the original run identity, executed control steps, stop reason, and task outcome. These are independent of the worker's completion status.

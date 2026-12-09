@@ -14,9 +14,9 @@ def render_simulation(owner):
     st.caption(
         "Apply and Analyze · Follow a prediction from the policy to the robot and the updated scene."
     )
-    controls, scene = st.columns([1, 2])
+    controls, scene = st.columns([1, 2.3])
     status = consume_completed(owner)
-    with controls:
+    with controls.container(border=True):
         st.subheader("LIBERO Spatial", anchor=False)
         st.write("**Task 0** · " + INSTRUCTION.capitalize() + ".")
         st.caption("Policy: " + MODEL)
@@ -26,14 +26,20 @@ def render_simulation(owner):
             report = st.session_state["simulation_readiness"] = worker_readiness()
         if report["blockers"]:
             packages = [item for item in report["blockers"] if "; installed:" in item]
-            st.warning(present("\n\n".join(packages) if packages else report["blockers"][0]))
-            with st.expander("All readiness blockers"):
+            st.warning(
+                "The worker is missing required simulator packages."
+                if packages
+                else present(report["blockers"][0])
+            )
+            with st.expander("Package and asset diagnostics"):
                 for blocker in report["blockers"]:
                     st.write(present(blocker))
                 st.caption("After preparing the simulation worker, select Recheck.")
         else:
             st.success("Prerequisites present. Run simulation to verify execution.")
-        st.caption("This task uses a simulated Panda arm. Explore a Model uses recorded SO100 observations.")
+        st.caption(
+            "This task uses a simulated Panda arm. Beginner uses recorded SO100 observations."
+        )
         active = status and status["state"] not in TERMINAL
         if run.button(
             "Run simulation",
@@ -68,7 +74,7 @@ def render_simulation(owner):
             )
         with st.expander("Worker readiness details"):
             st.json(present(report), expanded=False)
-    with scene:
+    with scene.container(border=True):
         st.subheader("Simulator scene")
         if status and (status["kind"] == "simulation" or status["state"] not in TERMINAL):
             job_feedback(status["run_id"], owner, refresh_terminal=True)
@@ -90,6 +96,10 @@ def render_simulation(owner):
             st.info(
                 "A genuine LIBERO scene will appear here when the simulator renders its first frame."
             )
+            scene_placeholder = """<div role="img" aria-label="Simulator viewer awaiting a rendered frame"
+                style="min-height:18rem;display:grid;place-content:center;border-radius:.6rem;
+                border:1px dashed #9aafb9;background:#eef4f7;color:#476477">No simulator frame available</div>"""
+            st.markdown(scene_placeholder, unsafe_allow_html=True)
             return
         if st.session_state.get("simulation_replay") not in choices:
             st.session_state["simulation_replay"] = choices[0]
