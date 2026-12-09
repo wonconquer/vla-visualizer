@@ -1,17 +1,20 @@
 # VLA Model Explorer and Visualizer
 
-An interactive lab for following recorded images, instructions, and robot state
-through SmolVLA, from token representations to a 50-action chunk. Lessons include
-a real captured inference loop and a matched instruction comparison.
+An interactive lab for following images and a language instruction through a
+vision-language-action policy. Follow a real SmolVLA capture, then compare how
+SmolVLA, OpenVLA and π₀ generate robot commands.
 
-**Overview** introduces the model with recorded top and wrist camera views.
-**Beginner** explains the inputs and opens the measured SmolVLA pipeline.
-**Intermediate** compares recorded instructions and lets you test your own wording
-on a simulated Panda. **Advanced** includes authored experiments, recorded action
-analysis, and a LIBERO output-projection training exercise. **Simulation** runs
+**Overview** connects a recorded LIBERO instruction and first command to the
+starting and final scenes. **Beginner** explains the inputs and opens the measured
+SmolVLA pipeline. **Intermediate** compares outputs under matched instructions
+and offers a live SmolVLA activity on a simulated Panda. **Advanced** includes
+authored experiments, a replanning comparison, and a LIBERO output-projection
+training exercise. **Simulation** runs
 the pretrained or student-trained policy on either supported LIBERO Spatial task
 and compares matched rollouts. **Developer View** connects
 pipeline stages to source excerpts and contains worker diagnostics.
+See [VLA model activities](docs/VLA_MODEL_ACTIVITIES.md) for model provenance,
+recording status, and the offline GPU capture commands.
 
 ## Streamlit Community Cloud
 

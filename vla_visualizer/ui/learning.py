@@ -96,9 +96,9 @@ def _lesson_capture():
 
 
 def introduction():
-    example = _lesson_capture()
+    from vla_visualizer.ui.compare_models import overview_rollout
     with st.container(key="overview_hero"):
-        welcome, preview = st.columns([1.15, 1], gap="large", vertical_alignment="center")
+        welcome, preview = st.columns([0.85, 1.65], gap="large", vertical_alignment="center")
         with welcome:
             st.title("How does a robot know what to do?")
             st.markdown(
@@ -106,25 +106,17 @@ def introduction():
                 "what you ask it to do. It predicts the movements that could carry out the goal."
             )
             st.write(
-                "A movement can look plausible and still miss the goal. Following a prediction "
-                "from camera pixels to joint targets lets you see what information the robot had "
-                "and what it chose to do. Students can start here without any robotics background."
+                "A fixed script needs a predefined target. When several objects are in view, "
+                "a VLA can use the instruction to identify which one to move and where it belongs. "
+                "Students can trace that decision from the camera to robot control without any robotics background."
             )
             st.button(
                 "Start the beginner lesson", type="primary", key="continue_Beginner",
                 on_click=go, args=("Beginner",),
             )
         with preview, st.container(key="overview_observation"):
-            camera = st.radio(
-                "Recorded camera view", ["Top", "Wrist"], horizontal=True, key="overview_camera"
-            )
-            st.image(example["images"][camera.lower()], width="stretch")
-            description = (
-                "The overhead view shows the red cube in front of the arm."
-                if camera == "Top"
-                else "The wrist view shows the gripper up close. The goal stays the same."
-            )
-            st.caption(example["frame"] + " · " + description)
+            st.subheader("From the table to the plate")
+            overview_rollout()
     st.subheader("Choose your learning level")
     routes = {
         "Beginner": ("Remember & Understand", "Identify the inputs and trace how SmolVLA uses them."),
@@ -145,27 +137,29 @@ def introduction():
 
 
 def model_catalog():
+    from vla_visualizer.ui.compare_models import open_comparison
+
     st.subheader("Which models can you study?")
     models = {
         "SmolVLA": (
-            "Recorded pipeline and inference",
+            "Measured SO100 pipeline and LIBERO simulation",
             "Image, instruction and robot-state representations form a shared context. "
             "A flow-matching action expert uses that context to refine a sequence of continuous "
             "joint targets. You can inspect each stage of a saved SO100 run in this lab.",
             "Images, language and state → shared context → action expert → continuous actions",
         ),
         "OpenVLA": (
-            "Architecture study",
+            "Architecture overview",
             "The original 7B policy combines DINOv2 and SigLIP image features with a Llama 2 "
             "language backbone. It generates discrete action tokens one at a time and decodes "
-            "them into robot controls. The executable capture in this lab uses SmolVLA.",
+            "them into robot controls.",
             "Image and language → vision features and language backbone → action tokens → controls",
         ),
         "π₀": (
-            "Architecture study",
+            "Architecture overview",
             "A pretrained vision-language backbone supplies context to an action expert. "
             "The expert uses flow matching to produce a continuous action chunk. The paper "
-            "studies multiple robot embodiments. The executable capture in this lab uses SmolVLA.",
+            "studies multiple robot embodiments.",
             "Images, language and state → vision-language context → action expert → continuous actions",
         ),
     }
@@ -183,6 +177,7 @@ def model_catalog():
             st.write(models[study][1])
             st.caption(models[study][2])
             st.markdown("[Read the " + study + " paper](" + REFERENCES[study] + ")")
+            st.button("Explore " + study, key="overview_open_model", on_click=open_comparison, args=(study,))
 
 
 def beginner():
@@ -206,6 +201,14 @@ def beginner():
         )
     st.caption(example["frame"] + " · Both cameras recorded this observation.")
     st.markdown("[Jump to the measured SmolVLA pipeline](#inside-smolvla)")
+    st.subheader("Find the object and destination")
+    object_name = st.selectbox("Which object should move?", ["Choose an object", "Red cube", "Robot gripper"], key="lesson_object")
+    destination = st.selectbox("Where should it go?", ["Choose a destination", "In the box", "On the gripper"], key="lesson_destination")
+    if st.button("Check the object and destination", key="lesson_target_check"):
+        if (object_name, destination) == ("Red cube", "In the box"):
+            st.success("The camera shows the cube and box. The instruction tells the robot how they should relate.")
+        else:
+            st.info("Use the noun in the instruction to identify the object and the placement phrase to find its destination.")
     st.subheader("What is the goal?")
     st.html('<p class="vla-quote">“' + escape(example["instruction"]) + '”</p>')
     st.write(
@@ -273,6 +276,29 @@ def beginner():
                 st.info("Revisit the words beside the camera views. Which input names the goal?")
             if outcome != "Simulator step record and updated scene":
                 st.info("Look for evidence from the environment after it receives a command.")
+
+    with st.expander("Distinguish the five parts of a VLA interaction"):
+        st.table(pd.DataFrame([
+            ("Camera observation", "What the scene looks like before the command."),
+            ("Language instruction", "Which object to move and where it should go."),
+            ("Robot state", "Joint and gripper positions measured at the starting observation."),
+            ("Predicted action", "Targets estimated by the policy."),
+            ("Next observation", "What the camera sees after the environment applies a command."),
+        ], columns=["Evidence", "Meaning"]))
+        part = st.radio(
+            "In the SO100 example, what does the measured starting arm position represent?",
+            ["Robot state", "Predicted action", "Next observation"], index=None, key="beginner_state_check",
+        )
+        if part == "Robot state":
+            st.success("It describes the robot at the instant of the recorded observation.")
+        elif part:
+            st.info("The starting position came from the recording. The policy predicted the later targets.")
+    from vla_visualizer.ui.compare_models import open_comparison, select_model
+
+    st.subheader("Follow the same principle through a model")
+    model = select_model("beginner_model_comparison")
+    st.button("Explore " + model + " in Compare VLA models", key="beginner_open_comparison",
+              on_click=open_comparison, args=(model,))
 
 
 def _trial_manager():

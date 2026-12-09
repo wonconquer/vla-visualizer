@@ -964,6 +964,7 @@ def worker_settings(owner):
 
 def main():
     from vla_visualizer.ui import learning
+    from vla_visualizer.ui.compare_models import compare_activity, developer_sources, replan_experiment
     from vla_visualizer.ui.simulation_page import render_simulation
 
     st.set_page_config(page_title="VLA Model Explorer and Visualizer", page_icon="◈", layout="wide")
@@ -999,11 +1000,15 @@ def main():
         learning.next_page("Intermediate")
     elif page == "Intermediate":
         activity = st.radio(
-            "Intermediate activity", ["Compare SO100 instructions", "Run a LIBERO instruction"],
+            "Intermediate activity",
+            ["Compare SO100 instructions", "Run a LIBERO instruction", "Compare VLA models"],
             horizontal=True, key="intermediate_activity",
         )
         if activity == "Compare SO100 instructions":
             learning.activity()
+        elif activity == "Compare VLA models":
+            compare_activity(owner, manager())
+            learning.next_page("Advanced")
         else:
             from vla_visualizer.ui.libero_activity import render_instruction_activity
 
@@ -1017,11 +1022,16 @@ def main():
         )
         track = st.radio(
             "Advanced activity",
-            ["Authored experiment", "Design a test on recorded actions", "Training and checkpoints", "Train a LIBERO policy"],
+            ["Authored experiment", "Design a test on recorded actions", "Training and checkpoints",
+             "Train a LIBERO policy", "Test replanning frequency", "Evaluate model recordings"],
             horizontal=True,
             key="_experiment_track",
         )
-        if track == "Train a LIBERO policy":
+        if track == "Test replanning frequency":
+            replan_experiment(owner, manager())
+        elif track == "Evaluate model recordings":
+            compare_activity(owner, manager(), advanced=True)
+        elif track == "Train a LIBERO policy":
             from vla_visualizer.ui.libero_activity import render_training_activity
 
             render_training_activity(owner, manager(), consume_completed(owner), job_feedback)
@@ -1054,6 +1064,7 @@ def main():
         learning.next_page("Developer View")
     else:
         learning.developer()
+        developer_sources()
         worker_settings(owner)
     job = st.session_state.get("active_job")
     if page in {"Overview", "Developer View"} and job:
