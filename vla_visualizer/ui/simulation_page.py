@@ -2,6 +2,7 @@
 
 import streamlit as st
 
+from vla_visualizer.config import bounded_setting
 from vla_visualizer.execution.jobs import JobConfig, TERMINAL
 from vla_visualizer.simulation.compatibility import INSTRUCTION, MODEL, worker_readiness
 from vla_visualizer.ui.phase5_diagnostics import render_rollout
@@ -22,19 +23,29 @@ def render_simulation(owner):
         st.caption("Policy: " + MODEL)
         report = st.session_state.get("simulation_readiness")
         run, check = st.columns([1.5, 1])
-        if check.button("Recheck", key="recheck_simulation") or report is None:
+        terminal_run = (
+            status["run_id"]
+            if status and status["kind"] == "simulation" and status["state"] in TERMINAL
+            else None
+        )
+        refresh = terminal_run and st.session_state.get("simulation_checked_run") != terminal_run
+        if check.button("Recheck", key="recheck_simulation") or report is None or refresh:
             report = st.session_state["simulation_readiness"] = worker_readiness()
-        if report["blockers"]:
-            packages = [item for item in report["blockers"] if "; installed:" in item]
+            st.session_state["simulation_checked_run"] = terminal_run
+        blockers = report["start_blockers"]
+        needs_files = bool(report.get("asset_blockers") or report.get("model_blockers"))
+        if blockers:
             st.warning(
                 "The worker is missing required simulator packages."
-                if packages
-                else present(report["blockers"][0])
+                if report.get("package_blockers")
+                else present(blockers[0])
             )
             with st.expander("Package and asset diagnostics"):
-                for blocker in report["blockers"]:
+                for blocker in blockers:
                     st.write(present(blocker))
                 st.caption("After preparing the simulation worker, select Recheck.")
+        elif needs_files:
+            st.info("The first run prepares the pinned files and checks headless rendering. Later runs reuse the cache.")
         else:
             st.success("Prerequisites present. Run simulation to verify execution.")
         st.caption(
@@ -45,7 +56,7 @@ def render_simulation(owner):
             "Run simulation",
             key="start_simulation",
             type="primary",
-            disabled=bool(report["blockers"] or active),
+            disabled=bool(blockers or active),
         ):
             try:
                 st.session_state["active_job"] = manager().submit(
@@ -53,7 +64,10 @@ def render_simulation(owner):
                         kind="simulation",
                         device=st.session_state.get("worker_device", "cpu"),
                         seed=st.session_state.get("worker_seed", 0),
-                        max_seconds=st.session_state.get("worker_seconds", 300),
+                        max_seconds=st.session_state.get(
+                            "worker_seconds",
+                            min(600 if needs_files else 300, bounded_setting("VLA_MAX_SECONDS", 900, 10, 1800)),
+                        ),
                         max_steps=st.session_state.get("worker_sim_steps", 100),
                         action_steps=st.session_state.get("worker_action_steps", 10),
                     ),

@@ -1,7 +1,12 @@
+build-essential
+cmake
 ffmpeg
 graphviz
 libegl1
+libegl-dev
 libgl1
+libgl-dev
 libgl1-mesa-dri
 libglib2.0-0
+libglx-mesa0
 libosmesa6

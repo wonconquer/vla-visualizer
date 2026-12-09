@@ -517,7 +517,7 @@ def _job_feedback(job, owner, initial_state, refresh_terminal):
     with st.expander("Developer details · run / configuration / diagnostics / downloads"):
         st.code(job, language=None)
         st.json(present(status), expanded=False)
-        for name in ("error.json", "preflight.json", "result.json"):
+        for name in ("error.json", "preflight.json", "simulation_setup.json", "render_probe.json", "result.json"):
             if (directory / name).exists():
                 st.json(present(read_json(directory / name)), expanded=False)
         if status["state"] in TERMINAL:

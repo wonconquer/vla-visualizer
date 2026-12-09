@@ -144,8 +144,16 @@ def main(directory: Path) -> int:
 
             execute(directory, config, baseline, progress)
         elif config["kind"] == "simulation":
+            from vla_visualizer.simulation.preparation import prepare_rollout
             from vla_visualizer.simulation.rollout import run_rollout
 
+            backend = prepare_rollout(
+                directory, config["device"],
+                progress=lambda phase: progress(directory, phase),
+                check_cancel=lambda: check_cancel(directory),
+            )
+            runtime_path = directory / "runtime.json"
+            atomic_json(runtime_path, {**read_json(runtime_path), "render_backend": backend})
             run_rollout(directory, config)
         else:
             from vla_visualizer.execution.training import train, evaluate

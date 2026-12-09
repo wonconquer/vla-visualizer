@@ -76,18 +76,12 @@ def task_files(api, fetch):
     return sorted(sizes)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--manifest", type=Path, help="Optional reviewed JSON with task_name and exact files."
-    )
-    parser.add_argument("--allow-download", action="store_true")
-    args = parser.parse_args()
+def prepare_assets(allow_download, manifest_path=None):
     from huggingface_hub import snapshot_download, hf_hub_download, HfApi
 
     api = HfApi()
-    if args.manifest:
-        source = json.loads(args.manifest.read_text())
+    if manifest_path:
+        source = json.loads(manifest_path.read_text())
         files = source.get("files")
         if (
             source.get("task_name") != TASK_NAME
@@ -95,7 +89,7 @@ def main():
             or not 1 <= len(files) <= 2000
         ):
             raise ValueError("A reviewed file list for the selected task is required.")
-    elif args.allow_download:
+    elif allow_download:
         files = task_files(
             api,
             lambda name: hf_hub_download(
@@ -107,7 +101,7 @@ def main():
             ),
         )
     else:
-        parser.error("Pass --allow-download to discover task dependencies, or provide --manifest.")
+        raise ValueError("Pass --allow-download to discover task dependencies, or provide --manifest.")
     if any(
         not isinstance(name, str)
         or Path(name).is_absolute()
@@ -117,7 +111,7 @@ def main():
     ):
         raise ValueError("Only exact relative file paths are allowed.")
     files = sorted(set(files))
-    if args.allow_download:
+    if allow_download:
         info = api.get_paths_info(
             ASSETS_REPO, paths=files, repo_type="dataset", revision=ASSETS_REVISION
         )
@@ -131,7 +125,7 @@ def main():
             repo_type="dataset",
             revision=ASSETS_REVISION,
             allow_patterns=files,
-            local_files_only=not args.allow_download,
+            local_files_only=not allow_download,
             local_dir=assets_dir(),
             max_workers=2,
         )
@@ -146,7 +140,17 @@ def main():
         "files": {name: file_sha256(directory / name) for name in files},
     }
     atomic_json(directory / "phase5_asset_manifest.json", manifest)
-    print(directory / "phase5_asset_manifest.json")
+    return directory / "phase5_asset_manifest.json"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--manifest", type=Path, help="Optional reviewed JSON with task_name and exact files."
+    )
+    parser.add_argument("--allow-download", action="store_true")
+    args = parser.parse_args()
+    print(prepare_assets(args.allow_download, args.manifest))
 
 
 if __name__ == "__main__":

@@ -172,8 +172,12 @@ def test_simulation_cache_override_preserves_baseline_cache(monkeypatch):
 def test_simulation_recheck_updates_gate_without_submitting(monkeypatch):
     from vla_visualizer.ui import simulation_page
 
-    replies = iter([{"blockers": ["hf-libero==0.1.4 required; installed: not installed"]},
-                    {"blockers": []}])
+    missing = ["hf-libero==0.1.4 required; installed: not installed"]
+    replies = iter([
+        {"start_blockers": missing, "package_blockers": missing},
+        {"start_blockers": [], "asset_blockers": ["Task files missing"], "model_blockers": ["Policy missing"]},
+        {"start_blockers": []},
+    ])
     monkeypatch.setattr(simulation_page, "worker_readiness", lambda: next(replies))
     def forbidden(*args, **kwargs):
         raise AssertionError("Readiness must not submit any job")
@@ -187,6 +191,9 @@ def test_simulation_recheck_updates_gate_without_submitting(monkeypatch):
     app.button(key="recheck_simulation").click().run()
     assert not app.exception
     assert not app.button(key="start_simulation").disabled
+    assert any("first run prepares" in item.value for item in app.info)
+    app.button(key="recheck_simulation").click().run()
+    assert not app.exception
     assert any("Prerequisites present" in item.value for item in app.success)
 
 

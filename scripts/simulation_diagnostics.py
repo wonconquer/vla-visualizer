@@ -1,7 +1,6 @@
 """Record actual simulator stage diagnostics without treating missing stages as success."""
 
 import argparse
-import importlib.metadata as metadata
 import json
 import os
 from pathlib import Path
@@ -9,8 +8,11 @@ import subprocess
 import sys
 import traceback
 
+from scripts.render_probe import render_environment
 from vla_visualizer.config import ROOT
-from vla_visualizer.simulation.compatibility import REQUIRED_VERSIONS, model_cache as cache_dir
+from vla_visualizer.simulation.compatibility import (
+    REQUIRED_VERSIONS, REVISION, assets_dir, model_cache as cache_dir, package_versions, preflight, verify_assets,
+)
 from vla_visualizer.execution.jobs import atomic_json, model_lease
 
 
@@ -66,12 +68,7 @@ def main():
             reset_scene(args.output)
         return 0
     required = REQUIRED_VERSIONS
-    versions = {}
-    for name in required:
-        try:
-            versions[name] = metadata.version(name)
-        except metadata.PackageNotFoundError:
-            versions[name] = None
+    versions = package_versions()
     stages = {
         key: {"status": "NOT_RUN", "reason": "dependency/asset prerequisites not verified"}
         for key in [
@@ -89,6 +86,33 @@ def main():
             "K_cleanup",
         ]
     }
+    backend = None
+    if not args.quick:
+        probe_command = [
+            sys.executable, "-m", "scripts.render_probe", "--cpu",
+            "--output", str(args.output / "render_probe.json"),
+        ]
+        render = subprocess.run(
+            probe_command,
+            capture_output=True,
+            text=True,
+            timeout=65,
+            cwd=ROOT,
+        )
+        (args.output / "D_render.log").write_text(render.stdout + render.stderr)
+        backend_probe = {
+            "status": "PASS" if render.returncode == 0 else "FAIL",
+            "command": probe_command,
+            "log": str(args.output / "render_probe.json"),
+        }
+        stages["D_render"] = {
+            "status": "NOT_RUN",
+            "reason": "The backend probe is separate from a genuine initial task scene.",
+            "backend_probe": backend_probe,
+        }
+        if render.returncode == 0:
+            backend = json.loads((args.output / "render_probe.json").read_text())["selected_backend"]
+            os.environ.update(render_environment(backend, cpu=True))
     command = [
         sys.executable,
         "-c",
@@ -103,16 +127,12 @@ def main():
         "command": command,
         "log": str(args.output / "A_dependency.log"),
     }
-    from vla_visualizer.simulation.compatibility import preflight, assets_dir, REVISION
-
     report = preflight()
     manifest = assets_dir() / "phase5_asset_manifest.json"
     assets_verified = False
     asset_error = None
     if manifest.is_file():
         try:
-            from vla_visualizer.simulation.compatibility import verify_assets
-
             verify_assets()
             assets_verified = True
         except (ValueError, OSError, ImportError) as exc:
@@ -133,39 +153,11 @@ def main():
         else "requires actual strict load",
     }
     if not args.quick:
-        render = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "scripts.render_probe",
-                "--output",
-                str(args.output / "render_probe.json"),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=65,
-            cwd=ROOT,
-        )
-        (args.output / "D_render.log").write_text(render.stdout + render.stderr)
-        backend_probe = {
-            "status": "PASS" if render.returncode == 0 else "FAIL",
-            "command": [sys.executable, "-m", "scripts.render_probe"],
-            "log": str(args.output / "render_probe.json"),
-        }
-        stages["D_render"] = {
-            "status": "NOT_RUN",
-            "reason": "The backend probe is separate from a genuine initial task scene.",
-            "backend_probe": backend_probe,
-        }
         if (
             stages["A_dependency"]["status"] == "PASS"
             and assets_verified
-            and render.returncode == 0
+            and backend
         ):
-            backend = (
-                os.environ.get("MUJOCO_GL")
-                or json.loads((args.output / "render_probe.json").read_text())["selected_backend"]
-            )
             reset = subprocess.run(
                 [
                     sys.executable,
@@ -175,7 +167,6 @@ def main():
                     "--output",
                     str(args.output),
                 ],
-                env={**os.environ, "MUJOCO_GL": backend, "PYOPENGL_PLATFORM": backend},
                 capture_output=True,
                 text=True,
                 timeout=90,

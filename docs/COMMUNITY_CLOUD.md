@@ -33,13 +33,46 @@ existing time, storage and concurrency limits. Use `VLA_DOWNLOAD_MODELS=0` for
 cache-only operation. The recorded views remain usable if a model download or job
 fails. Share no private session receipts. Runtime files may be lost on restart.
 
-The root `packages.txt` supplies FFmpeg, Graphviz and the Linux rendering
-libraries. LIBERO also needs its separate simulator Python dependencies,
-official task assets, compatible checkpoint and a working headless renderer.
-See [simulation setup and staged verification](SIMULATION_AND_NAVIGATION.md).
-The Simulation page reports actual readiness for the worker interpreter.
-Deployment startup and model or simulator performance must be verified
-separately on the issued Community Cloud URL.
+## Run LIBERO Spatial task 0
+
+The root `requirements.txt` includes the simulator runtime from
+`deploy/requirements-simulation.txt`. Community Cloud installs the CPU wheels
+and uses the app's Python for the simulator worker by default. The root
+`packages.txt` supplies FFmpeg, Graphviz, Mesa's headless libraries, and the
+build tools for native dependencies. The installation uses LeRobot 0.6.1,
+hf-libero 0.1.4, robosuite 1.4.0 and MuJoCo 3.3.7.
+[Community Cloud dependency files](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/app-dependencies).
+
+In **Simulation**, select **Run simulation** to verify the worker imports and
+headless renderer. CPU runs try OSMesa first and EGL second unless the operator
+sets `MUJOCO_GL`. The first run with an empty cache prepares the pinned LIBERO
+Spatial task 0 assets, SmolVLA checkpoint, and backbone/tokenizer configuration.
+The worker then resets the task and runs the requested rollout. The page and its
+**Recheck** button only read readiness. Warm runs reuse the local cache.
+Runtime cache loss triggers preparation on the next explicit run. The cache
+defaults are `.cache/libero/assets` and `.cache/libero/hub`. Set
+`VLA_DOWNLOAD_MODELS=0` for offline use with a pre-populated cache. Worker
+diagnostics identify the first failing stage. A session that completes an
+episode can play that run's rendered video in **Simulator scene**.
+
+After installing the Python and system packages above, these commands use the
+same interpreter for preparation, probing, and rollout:
+
+```bash
+python -m pip check
+python -m scripts.render_probe --cpu --output outputs/cloud_sim/render_probe.json
+python -m scripts.prepare_assets --allow-download
+python -m scripts.simulation_diagnostics --reset-only --output outputs/cloud_sim/scene
+python -m scripts.prepare_models simulation --allow-download --output outputs/cloud_sim/model_files.json
+python -m scripts.simulation_diagnostics --output outputs/cloud_sim/rollout
+```
+
+The scene diagnostic saves `first_scene.png` after a successful genuine reset.
+The final diagnostic attempts 20 simulator control steps with up to 10 actions
+between policy requests. In a fresh public browser session, select **Simulation
+→ Run simulation**, then verify that the playback, control steps and task
+outcome belong to the resulting run. Check the Community Cloud build and app
+logs if installation or execution fails.
 
 The lab's recorded CPU runs sampled about 3 GiB of peak process-group memory
 for checkpoint inference and about 4.9 GiB for two-step training. These
