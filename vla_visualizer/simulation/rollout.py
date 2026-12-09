@@ -105,7 +105,12 @@ def run_rollout(directory: Path, config: dict):
     total = 0
     current_stage = "C_reset"
     try:
-        progress(directory, "LIBERO reset and headless camera rendering")
+        preview = "verified_reset/first_scene.png"
+        if (directory / preview).is_file():
+            progress(directory, "LIBERO reset and headless camera rendering",
+                     latest_scene=preview, simulator_control_step=0)
+        else:
+            progress(directory, "LIBERO reset and headless camera rendering")
         observation, info = environment.reset(config["seed"])
         mark("A_dependency", "PASS", scope="Imports performed by the actual environment reset")
         mark("B_assets", "PASS", scope="Asset manifest hashes verified by environment.reset")

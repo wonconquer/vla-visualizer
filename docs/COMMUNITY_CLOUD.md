@@ -50,6 +50,11 @@ In **Simulation**, select **Run simulation** to verify the worker imports and
 headless renderer. CPU runs try OSMesa first and EGL second unless the operator
 sets `MUJOCO_GL`. The first run with an empty cache prepares the pinned LIBERO
 Spatial task 0 assets, SmolVLA checkpoint, and backbone/tokenizer configuration.
+The worker tests the actual task with both cameras in a separate process before
+loading the policy. On CPU it disables Numba JIT before importing robosuite.
+On the pinned CPU stack, the first controller reset under OSMesa could terminate
+with SIGSEGV inside the LLVM optimizer even when the simple renderer probe passed.
+If a candidate fails, automatic selection tests the next available backend.
 The worker then resets the task and runs the requested rollout. The page and its
 **Recheck** button only read readiness. Warm runs reuse the local cache.
 Runtime cache loss triggers preparation on the next explicit run. The cache
@@ -57,6 +62,17 @@ defaults are `.cache/libero/assets` and `.cache/libero/hub`. Set
 `VLA_DOWNLOAD_MODELS=0` for offline use with a pre-populated cache. Worker
 diagnostics identify the first failing stage. A session that completes an
 episode can play that run's rendered video in **Simulator scene**.
+
+The Simulation page also includes a bundled policy rollout under **Recorded
+example**. Visitors can inspect the camera frames and applied commands without
+starting a worker. The caption identifies the original run and task outcome.
+
+For a failure, open **Developer details** for the affected run. `task_render_probe.json`
+reports the backend tested, child exit code and captured diagnostics.
+The run ZIP contains `worker.log`. A Linux worker exit of `-11` means
+`SIGSEGV`. On an older deployment (commit `5161a4b`), set the top-level
+Community Cloud app setting `NUMBA_DISABLE_JIT = "1"` in **Secrets** and restart
+the app to try the CPU workaround. **Recheck** only refreshes readiness.
 
 After installing the Python and system packages above, these commands use the
 same interpreter for preparation, probing, and rollout:

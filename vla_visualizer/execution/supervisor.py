@@ -53,6 +53,8 @@ def supervise(directory: Path, python: str) -> None:
         "OMP_NUM_THREADS": "8",
         "MKL_NUM_THREADS": "8",
     }
+    if config["kind"] == "simulation":
+        env.update(PYTHONFAULTHANDLER="1", PYTHONUNBUFFERED="1")
     try:
         with (directory / "worker.log").open("wb") as log:
             process = subprocess.Popen(

@@ -1,0 +1,1453 @@
+{
+  "run_id": "c9deec2b2edd44e9af77c1749ad778ee",
+  "model": "lerobot/smolvla_libero",
+  "revision": "a24f1f380461b665158d52acd140152c79e8b36d",
+  "suite": "libero_spatial",
+  "task_id": 0,
+  "seed": 0,
+  "instruction": "pick up the black bowl between the plate and the ramekin and place it on the plate",
+  "control_steps": 79,
+  "termination": "success",
+  "task_success": true,
+  "action_names": [
+    "delta_x",
+    "delta_y",
+    "delta_z",
+    "delta_axis_angle_x",
+    "delta_axis_angle_y",
+    "delta_axis_angle_z",
+    "gripper"
+  ],
+  "versions": {
+    "lerobot": "0.6.1",
+    "hf-libero": "0.1.4",
+    "robosuite": "1.4.0",
+    "mujoco": "3.3.7"
+  },
+  "render_backend": "osmesa",
+  "control_hz": 20,
+  "replan_actions": 10,
+  "frames": [
+    {
+      "file": "scene_0000.png",
+      "control_step": 0,
+      "simulator_time": 0.5000000000000003
+    },
+    {
+      "file": "scene_0006.png",
+      "control_step": 6,
+      "simulator_time": 0.8000000000000006
+    },
+    {
+      "file": "scene_0012.png",
+      "control_step": 12,
+      "simulator_time": 1.1000000000000008
+    },
+    {
+      "file": "scene_0020.png",
+      "control_step": 20,
+      "simulator_time": 1.500000000000001
+    },
+    {
+      "file": "scene_0028.png",
+      "control_step": 28,
+      "simulator_time": 1.9000000000000015
+    },
+    {
+      "file": "scene_0036.png",
+      "control_step": 36,
+      "simulator_time": 2.2999999999999683
+    },
+    {
+      "file": "scene_0042.png",
+      "control_step": 42,
+      "simulator_time": 2.5999999999999353
+    },
+    {
+      "file": "scene_0050.png",
+      "control_step": 50,
+      "simulator_time": 2.999999999999891
+    },
+    {
+      "file": "scene_0058.png",
+      "control_step": 58,
+      "simulator_time": 3.399999999999847
+    },
+    {
+      "file": "scene_0066.png",
+      "control_step": 66,
+      "simulator_time": 3.799999999999803
+    },
+    {
+      "file": "scene_0072.png",
+      "control_step": 72,
+      "simulator_time": 4.0999999999997705
+    },
+    {
+      "file": "scene_0079.png",
+      "control_step": 79,
+      "simulator_time": 4.449999999999732
+    }
+  ],
+  "steps": [
+    {
+      "simulator_control_step": 1,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:0",
+      "chunk_action_index": 0,
+      "applied_action": [
+        0.00012192130088806152,
+        -0.024374529719352722,
+        0.043808989226818085,
+        -0.003144684247672558,
+        0.03165479376912117,
+        -0.002373452764004469,
+        -1.0165575742721558
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 0
+    },
+    {
+      "simulator_control_step": 2,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:0",
+      "chunk_action_index": 1,
+      "applied_action": [
+        0.03877173364162445,
+        0.03551611676812172,
+        0.05813974887132645,
+        -0.002262912690639496,
+        0.031552355736494064,
+        -0.004349360242486,
+        -1.002293348312378
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 0
+    },
+    {
+      "simulator_control_step": 3,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:0",
+      "chunk_action_index": 2,
+      "applied_action": [
+        0.13335499167442322,
+        0.15777835249900818,
+        0.1169906035065651,
+        -8.07448523119092e-05,
+        0.017841773107647896,
+        0.005982592701911926,
+        -1.0079830884933472
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 0
+    },
+    {
+      "simulator_control_step": 4,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:0",
+      "chunk_action_index": 3,
+      "applied_action": [
+        0.47608187794685364,
+        0.3190803527832031,
+        0.14705988764762878,
+        0.0001392057165503502,
+        0.010485140606760979,
+        -0.005870180670171976,
+        -1.0006991624832153
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 0
+    },
+    {
+      "simulator_control_step": 5,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:0",
+      "chunk_action_index": 4,
+      "applied_action": [
+        0.6654193997383118,
+        0.432987242937088,
+        0.1222958043217659,
+        -0.0007675635279156268,
+        0.03560616821050644,
+        -0.003867459250614047,
+        -1.0082675218582153
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 0
+    },
+    {
+      "simulator_control_step": 6,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:0",
+      "chunk_action_index": 5,
+      "applied_action": [
+        0.8113767504692078,
+        0.5006524324417114,
+        0.11263848096132278,
+        -0.0036815516650676727,
+        0.04250403493642807,
+        -0.005377813708037138,
+        -1.0049327611923218
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 0
+    },
+    {
+      "simulator_control_step": 7,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:0",
+      "chunk_action_index": 6,
+      "applied_action": [
+        0.8527836203575134,
+        0.5447614192962646,
+        0.0987187996506691,
+        -0.003601513337343931,
+        0.03232905641198158,
+        -0.00539776124060154,
+        -0.9988408088684082
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 0
+    },
+    {
+      "simulator_control_step": 8,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:0",
+      "chunk_action_index": 7,
+      "applied_action": [
+        0.8633274435997009,
+        0.5777135491371155,
+        0.08430037647485733,
+        -0.0033492452930659056,
+        0.02109299972653389,
+        -0.004181693308055401,
+        -1.002231478691101
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 0
+    },
+    {
+      "simulator_control_step": 9,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:0",
+      "chunk_action_index": 8,
+      "applied_action": [
+        0.8603091835975647,
+        0.5814989805221558,
+        0.05559340864419937,
+        -0.006817867048084736,
+        0.01612129434943199,
+        -0.00698822271078825,
+        -1.0050877332687378
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 0
+    },
+    {
+      "simulator_control_step": 10,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:0",
+      "chunk_action_index": 9,
+      "applied_action": [
+        0.8612974286079407,
+        0.5858542919158936,
+        0.04125440865755081,
+        -0.012886964716017246,
+        0.009794691577553749,
+        -0.009043757803738117,
+        -1.0094935894012451
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 0
+    },
+    {
+      "simulator_control_step": 11,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:1",
+      "chunk_action_index": 0,
+      "applied_action": [
+        0.8649115562438965,
+        0.5446951389312744,
+        -0.006518028676509857,
+        -0.02016206458210945,
+        0.008907807990908623,
+        -0.010906821116805077,
+        -1.0129194259643555
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 10
+    },
+    {
+      "simulator_control_step": 12,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:1",
+      "chunk_action_index": 1,
+      "applied_action": [
+        0.8630051612854004,
+        0.5658462643623352,
+        -0.004106797277927399,
+        -0.01888285018503666,
+        0.011335691437125206,
+        -0.01127695944160223,
+        -0.997988224029541
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 10
+    },
+    {
+      "simulator_control_step": 13,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:1",
+      "chunk_action_index": 2,
+      "applied_action": [
+        0.8671618103981018,
+        0.563196063041687,
+        -0.007244542241096497,
+        -0.025205112993717194,
+        0.013299529440701008,
+        -0.008336588740348816,
+        -1.00270414352417
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 10
+    },
+    {
+      "simulator_control_step": 14,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:1",
+      "chunk_action_index": 3,
+      "applied_action": [
+        0.8537088632583618,
+        0.5902908444404602,
+        -0.03106999397277832,
+        -0.017737405374646187,
+        0.0056925504468381405,
+        -0.006335447076708078,
+        -1.0031510591506958
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 10
+    },
+    {
+      "simulator_control_step": 15,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:1",
+      "chunk_action_index": 4,
+      "applied_action": [
+        0.843432605266571,
+        0.5960944890975952,
+        -0.06190106272697449,
+        -0.010380711406469345,
+        0.009144284762442112,
+        0.00024799956008791924,
+        -0.9933726787567139
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 10
+    },
+    {
+      "simulator_control_step": 16,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:1",
+      "chunk_action_index": 5,
+      "applied_action": [
+        0.842087984085083,
+        0.5921435356140137,
+        -0.12621374428272247,
+        -0.003400738351047039,
+        0.003532116999849677,
+        0.0013487371616065502,
+        -0.9994480013847351
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 10
+    },
+    {
+      "simulator_control_step": 17,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:1",
+      "chunk_action_index": 6,
+      "applied_action": [
+        0.8214493989944458,
+        0.5562201738357544,
+        -0.2175392508506775,
+        -0.0007333731628023088,
+        0.0017681403551250696,
+        0.0016815722920000553,
+        -1.0025384426116943
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 10
+    },
+    {
+      "simulator_control_step": 18,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:1",
+      "chunk_action_index": 7,
+      "applied_action": [
+        0.8313764929771423,
+        0.5071834325790405,
+        -0.38045305013656616,
+        0.006814369931817055,
+        -0.005206833593547344,
+        0.004004570655524731,
+        -1.002550482749939
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 10
+    },
+    {
+      "simulator_control_step": 19,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:1",
+      "chunk_action_index": 8,
+      "applied_action": [
+        0.8009032011032104,
+        0.45657992362976074,
+        -0.5833931565284729,
+        0.010140572674572468,
+        -0.027402974665164948,
+        0.002556239254772663,
+        -1.0153158903121948
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 10
+    },
+    {
+      "simulator_control_step": 20,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:1",
+      "chunk_action_index": 9,
+      "applied_action": [
+        0.7224729657173157,
+        0.3434187173843384,
+        -0.757762610912323,
+        0.034927498549222946,
+        -0.06180849298834801,
+        -4.15886752307415e-05,
+        -1.0123296976089478
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 10
+    },
+    {
+      "simulator_control_step": 21,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:2",
+      "chunk_action_index": 0,
+      "applied_action": [
+        0.5315389633178711,
+        0.2556263506412506,
+        -0.8409982323646545,
+        0.06504666805267334,
+        -0.06690770387649536,
+        -0.01057572104036808,
+        -1.0070933103561401
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 20
+    },
+    {
+      "simulator_control_step": 22,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:2",
+      "chunk_action_index": 1,
+      "applied_action": [
+        0.3793298602104187,
+        0.20030896365642548,
+        -0.8666892647743225,
+        0.08021028339862823,
+        -0.07808130979537964,
+        -0.004247191362082958,
+        -1.0053963661193848
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 20
+    },
+    {
+      "simulator_control_step": 23,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:2",
+      "chunk_action_index": 2,
+      "applied_action": [
+        0.21840956807136536,
+        0.17469637095928192,
+        -0.9055584669113159,
+        0.07909732311964035,
+        -0.0743783563375473,
+        -0.00118256825953722,
+        -1.0009020566940308
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 20
+    },
+    {
+      "simulator_control_step": 24,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:2",
+      "chunk_action_index": 3,
+      "applied_action": [
+        0.12578076124191284,
+        0.1907069981098175,
+        -0.913227379322052,
+        0.05920187383890152,
+        -0.06167682632803917,
+        0.00703420490026474,
+        -1.0038734674453735
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 20
+    },
+    {
+      "simulator_control_step": 25,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:2",
+      "chunk_action_index": 4,
+      "applied_action": [
+        0.05836733058094978,
+        0.19901001453399658,
+        -0.9364914298057556,
+        0.04959457740187645,
+        -0.050034455955028534,
+        0.007934676483273506,
+        -1.0094481706619263
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 20
+    },
+    {
+      "simulator_control_step": 26,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:2",
+      "chunk_action_index": 5,
+      "applied_action": [
+        -0.04362057149410248,
+        0.22255954146385193,
+        -0.9429585337638855,
+        0.03835504129528999,
+        -0.04290826991200447,
+        0.01239449717104435,
+        -1.007453441619873
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 20
+    },
+    {
+      "simulator_control_step": 27,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:2",
+      "chunk_action_index": 6,
+      "applied_action": [
+        -0.13579359650611877,
+        0.2768799364566803,
+        -0.9539994597434998,
+        0.02733529917895794,
+        -0.04385678470134735,
+        0.016841676086187363,
+        -1.0151890516281128
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 20
+    },
+    {
+      "simulator_control_step": 28,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:2",
+      "chunk_action_index": 7,
+      "applied_action": [
+        -0.2947642505168915,
+        0.29882001876831055,
+        -0.963468611240387,
+        0.017728470265865326,
+        -0.038072485476732254,
+        0.016944758594036102,
+        -1.0149182081222534
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 20
+    },
+    {
+      "simulator_control_step": 29,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:2",
+      "chunk_action_index": 8,
+      "applied_action": [
+        -0.408166766166687,
+        0.2901858389377594,
+        -0.968842089176178,
+        0.01321211364120245,
+        -0.04580521583557129,
+        0.016357121989130974,
+        -1.0168920755386353
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 20
+    },
+    {
+      "simulator_control_step": 30,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:2",
+      "chunk_action_index": 9,
+      "applied_action": [
+        -0.4785282611846924,
+        0.29247599840164185,
+        -0.9715045094490051,
+        0.00818375963717699,
+        -0.05252775922417641,
+        0.015319021418690681,
+        -1.0066068172454834
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 20
+    },
+    {
+      "simulator_control_step": 31,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:3",
+      "chunk_action_index": 0,
+      "applied_action": [
+        -0.41621333360671997,
+        0.42286327481269836,
+        -0.9719222784042358,
+        0.005283969920128584,
+        -0.07190199941396713,
+        0.01398356631398201,
+        -0.9915567636489868
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 30
+    },
+    {
+      "simulator_control_step": 32,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:3",
+      "chunk_action_index": 1,
+      "applied_action": [
+        -0.5002046823501587,
+        0.3646044433116913,
+        -0.99299556016922,
+        0.01943531073629856,
+        -0.07286481559276581,
+        0.014053694903850555,
+        -1.0040754079818726
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 30
+    },
+    {
+      "simulator_control_step": 33,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:3",
+      "chunk_action_index": 2,
+      "applied_action": [
+        -0.5816436409950256,
+        0.32572901248931885,
+        -0.9950556755065918,
+        0.010323084890842438,
+        -0.0731792226433754,
+        0.012751922011375427,
+        -1.0015016794204712
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 30
+    },
+    {
+      "simulator_control_step": 34,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:3",
+      "chunk_action_index": 3,
+      "applied_action": [
+        -0.6054890751838684,
+        0.2754705548286438,
+        -0.9861712455749512,
+        0.010439926758408546,
+        -0.07505465298891068,
+        0.005860140547156334,
+        -1.00101900100708
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 30
+    },
+    {
+      "simulator_control_step": 35,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:3",
+      "chunk_action_index": 4,
+      "applied_action": [
+        -0.6358838677406311,
+        0.19141395390033722,
+        -0.9878677725791931,
+        0.015910547226667404,
+        -0.07350565493106842,
+        0.0011034798808395863,
+        -1.004136562347412
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 30
+    },
+    {
+      "simulator_control_step": 36,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:3",
+      "chunk_action_index": 5,
+      "applied_action": [
+        -0.6076143980026245,
+        0.09813395142555237,
+        -0.9921545386314392,
+        0.024167506024241447,
+        -0.06437762826681137,
+        -0.0011743470095098019,
+        -0.9854827523231506
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 30
+    },
+    {
+      "simulator_control_step": 37,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:3",
+      "chunk_action_index": 6,
+      "applied_action": [
+        -0.4662771224975586,
+        0.0724414587020874,
+        -0.9287905097007751,
+        0.021322526037693024,
+        -0.05713437870144844,
+        -0.005416331347078085,
+        -0.991046667098999
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 30
+    },
+    {
+      "simulator_control_step": 38,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:3",
+      "chunk_action_index": 7,
+      "applied_action": [
+        -0.39021390676498413,
+        0.036976441740989685,
+        -0.8352407217025757,
+        0.022250061854720116,
+        -0.0554676316678524,
+        -0.004932471085339785,
+        -1.0039563179016113
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 30
+    },
+    {
+      "simulator_control_step": 39,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:3",
+      "chunk_action_index": 8,
+      "applied_action": [
+        -0.38223496079444885,
+        0.04595579579472542,
+        -0.7221163511276245,
+        0.00954904779791832,
+        -0.057772401720285416,
+        0.00422310084104538,
+        1.031024694442749
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 30
+    },
+    {
+      "simulator_control_step": 40,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:3",
+      "chunk_action_index": 9,
+      "applied_action": [
+        -0.3150351941585541,
+        0.0526791587471962,
+        -0.5818312168121338,
+        0.006656458135694265,
+        -0.037942394614219666,
+        0.015550527721643448,
+        1.0256102085113525
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 30
+    },
+    {
+      "simulator_control_step": 41,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:4",
+      "chunk_action_index": 0,
+      "applied_action": [
+        -0.12082155793905258,
+        0.10509295761585236,
+        -0.3542068600654602,
+        0.00495279161259532,
+        -0.008796054869890213,
+        -0.0019583948887884617,
+        1.0350984334945679
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 40
+    },
+    {
+      "simulator_control_step": 42,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:4",
+      "chunk_action_index": 1,
+      "applied_action": [
+        -0.0013419613242149353,
+        0.08377660065889359,
+        -0.14984504878520966,
+        -0.0004717638366855681,
+        0.004634769633412361,
+        -0.013157440349459648,
+        1.0141346454620361
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 40
+    },
+    {
+      "simulator_control_step": 43,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:4",
+      "chunk_action_index": 2,
+      "applied_action": [
+        0.04939088970422745,
+        0.07825638353824615,
+        -0.008823730051517487,
+        -0.0022414398845285177,
+        0.02671932801604271,
+        -0.034066855907440186,
+        1.0166341066360474
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 40
+    },
+    {
+      "simulator_control_step": 44,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:4",
+      "chunk_action_index": 3,
+      "applied_action": [
+        0.0996195450425148,
+        0.0821743905544281,
+        0.07079748064279556,
+        -0.006784525234252214,
+        0.042314380407333374,
+        -0.04913623631000519,
+        1.0133453607559204
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 40
+    },
+    {
+      "simulator_control_step": 45,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:4",
+      "chunk_action_index": 4,
+      "applied_action": [
+        0.13313311338424683,
+        0.09870978444814682,
+        0.12143582850694656,
+        -0.006509317550808191,
+        0.05779636278748512,
+        -0.05703697353601456,
+        1.0163850784301758
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 40
+    },
+    {
+      "simulator_control_step": 46,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:4",
+      "chunk_action_index": 5,
+      "applied_action": [
+        0.1852724254131317,
+        0.1246122494339943,
+        0.22623485326766968,
+        -0.014495747163891792,
+        0.07697663456201553,
+        -0.0639415830373764,
+        1.0208427906036377
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 40
+    },
+    {
+      "simulator_control_step": 47,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:4",
+      "chunk_action_index": 6,
+      "applied_action": [
+        0.20235413312911987,
+        0.09981857240200043,
+        0.34548240900039673,
+        -0.016885651275515556,
+        0.09295654296875,
+        -0.07367517054080963,
+        1.0139976739883423
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 40
+    },
+    {
+      "simulator_control_step": 48,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:4",
+      "chunk_action_index": 7,
+      "applied_action": [
+        0.2348070740699768,
+        0.0780448392033577,
+        0.3997665345668793,
+        -0.018855273723602295,
+        0.10188363492488861,
+        -0.07944657653570175,
+        1.0149866342544556
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 40
+    },
+    {
+      "simulator_control_step": 49,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:4",
+      "chunk_action_index": 8,
+      "applied_action": [
+        0.2979166805744171,
+        0.06146677955985069,
+        0.5153757333755493,
+        -0.019838258624076843,
+        0.12080089002847672,
+        -0.0856505036354065,
+        1.017913579940796
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 40
+    },
+    {
+      "simulator_control_step": 50,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:4",
+      "chunk_action_index": 9,
+      "applied_action": [
+        0.3319200873374939,
+        0.054719891399145126,
+        0.6209986805915833,
+        -0.01657423935830593,
+        0.13991251587867737,
+        -0.08879585564136505,
+        1.0093024969100952
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 40
+    },
+    {
+      "simulator_control_step": 51,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:5",
+      "chunk_action_index": 0,
+      "applied_action": [
+        0.33351412415504456,
+        0.050895266234874725,
+        0.6806392073631287,
+        -0.0034432923421263695,
+        0.16204990446567535,
+        -0.09628240764141083,
+        0.9934932589530945
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 50
+    },
+    {
+      "simulator_control_step": 52,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:5",
+      "chunk_action_index": 1,
+      "applied_action": [
+        0.42130300402641296,
+        0.05921442061662674,
+        0.7646089196205139,
+        -0.014558982104063034,
+        0.15880347788333893,
+        -0.09792990237474442,
+        0.999662458896637
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 50
+    },
+    {
+      "simulator_control_step": 53,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:5",
+      "chunk_action_index": 2,
+      "applied_action": [
+        0.4425915479660034,
+        0.09576582908630371,
+        0.8326723575592041,
+        -0.02750634215772152,
+        0.14234226942062378,
+        -0.10406146943569183,
+        1.013109564781189
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 50
+    },
+    {
+      "simulator_control_step": 54,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:5",
+      "chunk_action_index": 3,
+      "applied_action": [
+        0.5153825879096985,
+        0.10397525131702423,
+        0.8490020632743835,
+        -0.024815041571855545,
+        0.12272077053785324,
+        -0.10771569609642029,
+        1.009141445159912
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 50
+    },
+    {
+      "simulator_control_step": 55,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:5",
+      "chunk_action_index": 4,
+      "applied_action": [
+        0.5800607204437256,
+        0.10036671161651611,
+        0.8763538599014282,
+        -0.02942269667983055,
+        0.10986770689487457,
+        -0.10857223719358444,
+        1.0160889625549316
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 50
+    },
+    {
+      "simulator_control_step": 56,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:5",
+      "chunk_action_index": 5,
+      "applied_action": [
+        0.6346140503883362,
+        0.09816467016935349,
+        0.8817837238311768,
+        -0.037011776119470596,
+        0.09629101306200027,
+        -0.10723311454057693,
+        1.0065473318099976
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 50
+    },
+    {
+      "simulator_control_step": 57,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:5",
+      "chunk_action_index": 6,
+      "applied_action": [
+        0.6846676468849182,
+        0.06166063994169235,
+        0.8916488885879517,
+        -0.03831654042005539,
+        0.09415557235479355,
+        -0.0982326790690422,
+        1.0182749032974243
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 50
+    },
+    {
+      "simulator_control_step": 58,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:5",
+      "chunk_action_index": 7,
+      "applied_action": [
+        0.7454413771629333,
+        0.015328563749790192,
+        0.8583316802978516,
+        -0.039181530475616455,
+        0.08896226435899734,
+        -0.08314681053161621,
+        1.0096628665924072
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 50
+    },
+    {
+      "simulator_control_step": 59,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:5",
+      "chunk_action_index": 8,
+      "applied_action": [
+        0.8091368675231934,
+        0.00921235978603363,
+        0.7804352045059204,
+        -0.03965041786432266,
+        0.0699501484632492,
+        -0.07316882908344269,
+        1.0029634237289429
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 50
+    },
+    {
+      "simulator_control_step": 60,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:5",
+      "chunk_action_index": 9,
+      "applied_action": [
+        0.8576216101646423,
+        0.0023819059133529663,
+        0.6101126670837402,
+        -0.03186234459280968,
+        0.03648098185658455,
+        -0.06244010478258133,
+        1.0074204206466675
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 50
+    },
+    {
+      "simulator_control_step": 61,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:6",
+      "chunk_action_index": 0,
+      "applied_action": [
+        0.8043630719184875,
+        -0.03888137638568878,
+        0.424903005361557,
+        -0.007676294539123774,
+        -0.013902765698730946,
+        -0.06916942447423935,
+        1.012726902961731
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 60
+    },
+    {
+      "simulator_control_step": 62,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:6",
+      "chunk_action_index": 1,
+      "applied_action": [
+        0.8088884353637695,
+        -0.03284667432308197,
+        0.364618718624115,
+        -0.005468154791742563,
+        -0.022478416562080383,
+        -0.06356789916753769,
+        1.0106788873672485
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 60
+    },
+    {
+      "simulator_control_step": 63,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:6",
+      "chunk_action_index": 2,
+      "applied_action": [
+        0.828950047492981,
+        -0.09911024570465088,
+        0.2499411404132843,
+        0.0015549797099083662,
+        -0.024413082748651505,
+        -0.06173180043697357,
+        1.0024158954620361
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 60
+    },
+    {
+      "simulator_control_step": 64,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:6",
+      "chunk_action_index": 3,
+      "applied_action": [
+        0.8589931726455688,
+        -0.15891937911510468,
+        0.07237089425325394,
+        0.02784780040383339,
+        -0.021871380507946014,
+        -0.06617128849029541,
+        0.9956157803535461
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 60
+    },
+    {
+      "simulator_control_step": 65,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:6",
+      "chunk_action_index": 4,
+      "applied_action": [
+        0.8603402376174927,
+        -0.20722231268882751,
+        -0.11852828413248062,
+        0.05504300445318222,
+        -0.030057303607463837,
+        -0.07383634150028229,
+        0.9969525933265686
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 60
+    },
+    {
+      "simulator_control_step": 66,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:6",
+      "chunk_action_index": 5,
+      "applied_action": [
+        0.7933962345123291,
+        -0.2369815707206726,
+        -0.2406686246395111,
+        0.07738126069307327,
+        -0.04250289499759674,
+        -0.07812819629907608,
+        0.998715341091156
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 60
+    },
+    {
+      "simulator_control_step": 67,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:6",
+      "chunk_action_index": 6,
+      "applied_action": [
+        0.6906793713569641,
+        -0.1873522400856018,
+        -0.42563682794570923,
+        0.08574206382036209,
+        -0.07431144267320633,
+        -0.08034718781709671,
+        0.9991732239723206
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 60
+    },
+    {
+      "simulator_control_step": 68,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:6",
+      "chunk_action_index": 7,
+      "applied_action": [
+        0.37284451723098755,
+        -0.2177642285823822,
+        -0.6306267380714417,
+        0.10226286202669144,
+        -0.14980646967887878,
+        -0.07559845596551895,
+        1.0112857818603516
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 60
+    },
+    {
+      "simulator_control_step": 69,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:6",
+      "chunk_action_index": 8,
+      "applied_action": [
+        0.08983013033866882,
+        -0.18610435724258423,
+        -0.8313598036766052,
+        0.08992432057857513,
+        -0.1796094924211502,
+        -0.0418626144528389,
+        1.0125731229782104
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 60
+    },
+    {
+      "simulator_control_step": 70,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:6",
+      "chunk_action_index": 9,
+      "applied_action": [
+        -0.04137337952852249,
+        -0.029494360089302063,
+        -0.8701267242431641,
+        0.056421853601932526,
+        -0.18477720022201538,
+        -0.009718813002109528,
+        1.0073046684265137
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 60
+    },
+    {
+      "simulator_control_step": 71,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:7",
+      "chunk_action_index": 0,
+      "applied_action": [
+        -0.012264639139175415,
+        -0.11676950752735138,
+        -0.9419164657592773,
+        0.07537494599819183,
+        -0.17994388937950134,
+        -0.01536313071846962,
+        1.002198338508606
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 70
+    },
+    {
+      "simulator_control_step": 72,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:7",
+      "chunk_action_index": 1,
+      "applied_action": [
+        -0.13601520657539368,
+        -0.07218217849731445,
+        -0.9740281701087952,
+        0.05352945998311043,
+        -0.1501474380493164,
+        0.0012046024203300476,
+        1.001033902168274
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 70
+    },
+    {
+      "simulator_control_step": 73,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:7",
+      "chunk_action_index": 2,
+      "applied_action": [
+        -0.2792791426181793,
+        0.009338565170764923,
+        -0.9853821992874146,
+        0.03998054191470146,
+        -0.14916609227657318,
+        0.0152443777769804,
+        0.9991080164909363
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 70
+    },
+    {
+      "simulator_control_step": 74,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:7",
+      "chunk_action_index": 3,
+      "applied_action": [
+        -0.4614006280899048,
+        0.05069907754659653,
+        -0.9754221439361572,
+        0.014813687652349472,
+        -0.15796206891536713,
+        0.039144836366176605,
+        0.9928329586982727
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 70
+    },
+    {
+      "simulator_control_step": 75,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:7",
+      "chunk_action_index": 4,
+      "applied_action": [
+        -0.542735755443573,
+        0.0995432659983635,
+        -0.969622790813446,
+        0.001127182855270803,
+        -0.16002623736858368,
+        0.05363370478153229,
+        0.9913583397865295
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 70
+    },
+    {
+      "simulator_control_step": 76,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:7",
+      "chunk_action_index": 5,
+      "applied_action": [
+        -0.5200276970863342,
+        0.13980743288993835,
+        -0.9815376996994019,
+        0.0011989539489150047,
+        -0.16193637251853943,
+        0.060684554278850555,
+        0.9884811043739319
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 70
+    },
+    {
+      "simulator_control_step": 77,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:7",
+      "chunk_action_index": 6,
+      "applied_action": [
+        -0.5989057421684265,
+        0.1299676150083542,
+        -0.9698157906532288,
+        -0.0004277297994121909,
+        -0.14882101118564606,
+        0.06533084809780121,
+        1.0019303560256958
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 70
+    },
+    {
+      "simulator_control_step": 78,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:7",
+      "chunk_action_index": 7,
+      "applied_action": [
+        -0.7040629386901855,
+        0.10735265910625458,
+        -0.9821589589118958,
+        -0.0033729379065334797,
+        -0.1286519169807434,
+        0.07920366525650024,
+        1.0049912929534912
+      ],
+      "reward": 0.0,
+      "is_success": false,
+      "observation_control_step": 70
+    },
+    {
+      "simulator_control_step": 79,
+      "inference_id": "c9deec2b2edd44e9af77c1749ad778ee:inference:7",
+      "chunk_action_index": 8,
+      "applied_action": [
+        -0.7439581751823425,
+        0.1263783723115921,
+        -0.9153303503990173,
+        -0.008433728478848934,
+        -0.10763198882341385,
+        0.09012202173471451,
+        1.00311279296875
+      ],
+      "reward": 1.0,
+      "is_success": true,
+      "observation_control_step": 70
+    }
+  ],
+  "media_sha256": {
+    "scene_0000.png": "44fc19e0672a008baf6658bf8673b7e7445930569680cfae54ea42396dd61497",
+    "scene_0006.png": "a6b771f308ba3bf9fd58149fd67a62f974f5870b4d6916a0e83a6d07f65ae424",
+    "scene_0012.png": "b2fbcc6f19e09f3e6c56f44d8a0e17f2de676a3cbea9b01620c9b46f05eb2974",
+    "scene_0020.png": "8c729e8e24137a4d5b173071aea2ece56dfbccc4148f975b6a7fc28a75102529",
+    "scene_0028.png": "82357d966d96a2662f9acabd2a811afa35b93f73d6d9a5bd7380535af5fab876",
+    "scene_0036.png": "2f3a05530a6a1ede6aaaa9a10c7f45aad2746d26cfac17b94a2d007710d9a36b",
+    "scene_0042.png": "0beca10ec3f5b7ef1fbb284cce2ebc6bd74eaa99cef2f3448f9c3848e07e4638",
+    "scene_0050.png": "c7ede8b0863ec5593e1341e5443b8d76de11cd1144de76d3ac9df040e2a36917",
+    "scene_0058.png": "6c0c989564cb25851960e644231961aaaed77bcc79a9b748e23ed09fe21ae7ef",
+    "scene_0066.png": "01be5abf2b3ac014d9eab7d21232a509840b1af72160173095b691b936432341",
+    "scene_0072.png": "935309cdc159b2afd703c0a7df777d9ba51cbda3ed086066d07a33830d0637dc",
+    "scene_0079.png": "7701142ab41f38ac6e295a4b7365f5144e0f0bd0e6d8bdad014a480f20fba7fe",
+    "rollout.mp4": "a22a2e2d11d85e30ce2be5d3f4eca397f0ec780e02687e5920562c3e8705b996"
+  },
+  "source_rollout_sha256": "77cc17b7ac4f64db4e1e8be013f58ce2d3a42c5bd37d94ad6404fdb6331ee2f7"
+}

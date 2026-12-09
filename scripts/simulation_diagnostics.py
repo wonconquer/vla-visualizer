@@ -4,30 +4,41 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import traceback
 
-from scripts.render_probe import render_environment
+from scripts.render_probe import probe_renderers, probe_task_renderers, render_environment
 from vla_visualizer.config import ROOT
 from vla_visualizer.simulation.compatibility import (
-    REQUIRED_VERSIONS, REVISION, assets_dir, model_cache as cache_dir, package_versions, preflight, verify_assets,
+    REQUIRED_VERSIONS,
+    REVISION,
+    assets_dir,
+    model_cache as cache_dir,
+    package_versions,
+    preflight,
+    verify_assets,
 )
 from vla_visualizer.execution.jobs import atomic_json, model_lease
 
 
-def reset_scene(output):
+def reset_scene(output, seed=0):
     """Run only the genuine environment reset in the selected simulator interpreter."""
     from PIL import Image
     from vla_visualizer.simulation.environment import LiberoEnvironment, scene_rgb
 
     environment = LiberoEnvironment()
     try:
-        observation, _ = environment.reset(seed=0)
+        observation, _ = environment.reset(seed=seed)
         pixels = observation["pixels"]
         for camera in ("image", "image2"):
             rgb = pixels[camera]
-            if rgb.shape != (256, 256, 3) or rgb.dtype.name != "uint8" or rgb.max() == rgb.min():
+            if (
+                rgb.shape != (256, 256, 3)
+                or rgb.dtype.name != "uint8"
+                or not (rgb != rgb[0, 0]).any()
+            ):
                 raise ValueError(f"Invalid genuine RGB observation from {camera}")
         path = output / "first_scene.png"
         Image.fromarray(scene_rgb(observation)).save(path)
@@ -36,7 +47,7 @@ def reset_scene(output):
             {
                 "suite": "libero_spatial",
                 "task_id": 0,
-                "seed": 0,
+                "seed": seed,
                 "source": "agentview after official reset and settling",
                 "backend": os.environ.get("MUJOCO_GL"),
                 "camera_shapes": {name: list(image.shape) for name, image in pixels.items()},
@@ -54,6 +65,7 @@ def main():
         "--output", type=Path, default=ROOT / "outputs/phase5_integrated/simulation"
     )
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--seed", type=int, default=0, help="Seed for the task reset and policy.")
     parser.add_argument(
         "--reset-only",
         action="store_true",
@@ -65,8 +77,10 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     if args.reset_child:
         with model_lease():
-            reset_scene(args.output)
+            reset_scene(args.output, args.seed)
         return 0
+    if os.environ.get("MUJOCO_GL") not in (None, "osmesa", "egl"):
+        parser.error("MUJOCO_GL must be egl, osmesa, or unset.")
     required = REQUIRED_VERSIONS
     versions = package_versions()
     stages = {
@@ -86,42 +100,43 @@ def main():
             "K_cleanup",
         ]
     }
-    backend = None
+    render = None
+    dependency_env = {**os.environ, "PYTHONFAULTHANDLER": "1"}
     if not args.quick:
-        probe_command = [
-            sys.executable, "-m", "scripts.render_probe", "--cpu",
-            "--output", str(args.output / "render_probe.json"),
-        ]
-        render = subprocess.run(
-            probe_command,
-            capture_output=True,
-            text=True,
-            timeout=65,
-            cwd=ROOT,
+        for name in ("first_scene.png", "first_scene.json"):
+            (args.output / name).unlink(missing_ok=True)
+        render = probe_renderers(
+            args.output / "render_probe.json",
+            cpu=True,
+            backend=os.environ.get("MUJOCO_GL"),
         )
-        (args.output / "D_render.log").write_text(render.stdout + render.stderr)
-        backend_probe = {
-            "status": "PASS" if render.returncode == 0 else "FAIL",
-            "command": probe_command,
-            "log": str(args.output / "render_probe.json"),
-        }
+        if render["selected_backend"]:
+            dependency_env.update(render_environment(render["selected_backend"], cpu=True))
         stages["D_render"] = {
             "status": "NOT_RUN",
-            "reason": "The backend probe is separate from a genuine initial task scene.",
-            "backend_probe": backend_probe,
+            "reason": "A primitive renderer probe does not verify the task cameras.",
+            "backend_probe": str(args.output / "render_probe.json"),
         }
-        if render.returncode == 0:
-            backend = json.loads((args.output / "render_probe.json").read_text())["selected_backend"]
-            os.environ.update(render_environment(backend, cpu=True))
     command = [
         sys.executable,
         "-c",
         'from vla_visualizer.simulation.environment import import_libero; import_libero(); import lerobot.envs.libero; import robosuite; import mujoco; print("imports OK")',
     ]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=20)
-    (args.output / "A_dependency.log").write_text(result.stdout + result.stderr)
+    try:
+        result = subprocess.run(command, env=dependency_env, capture_output=True, timeout=90)
+        returncode = result.returncode
+        import_log = result.stdout + result.stderr
+    except subprocess.TimeoutExpired as exc:
+        returncode = None
+        import_log = (
+            (exc.stdout or b"")
+            + (exc.stderr or b"")
+            + b"\nDependency import timed out after 90 seconds."
+        )
+    (args.output / "A_dependency.log").write_bytes(import_log)
     stages["A_dependency"] = {
-        "status": "PASS" if result.returncode == 0 and versions == required else "FAIL",
+        "status": "PASS" if returncode == 0 and versions == required else "FAIL",
+        "returncode": returncode,
         "versions": versions,
         "required_versions": required,
         "command": command,
@@ -153,31 +168,25 @@ def main():
         else "requires actual strict load",
     }
     if not args.quick:
-        if (
-            stages["A_dependency"]["status"] == "PASS"
-            and assets_verified
-            and backend
-        ):
-            reset = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "scripts.simulation_diagnostics",
-                    "--reset-child",
-                    "--output",
-                    str(args.output),
-                ],
-                capture_output=True,
-                text=True,
-                timeout=90,
-                cwd=ROOT,
-            )
-            (args.output / "C_reset.log").write_text(reset.stdout + reset.stderr)
+        if versions == required and assets_verified and render["selected_backend"]:
+            task = probe_task_renderers(args.output, render, cpu=True, seed=args.seed)
+            backend = task["selected_backend"]
             stages["C_reset"] = {
-                "status": "PASS" if reset.returncode == 0 else "FAIL",
-                "log": str(args.output / "C_reset.log"),
+                "status": "PASS" if backend else "FAIL",
+                "log": str(args.output / "task_render_probe.json"),
             }
-            if reset.returncode == 0:
+            if backend:
+                os.environ.update(render_environment(backend, cpu=True))
+                report = preflight()
+                stages["A_dependency"] = {
+                    "status": "PASS",
+                    "versions": versions,
+                    "scope": "Imports completed in the verified LIBERO reset",
+                    "backend": backend,
+                    "log": str(args.output / "task_render_probe.json"),
+                }
+                for name in ("first_scene.png", "first_scene.json"):
+                    shutil.copyfile(args.output / "verified_reset" / name, args.output / name)
                 stages["D_render"].update(status="PASS", file=str(args.output / "first_scene.png"))
                 stages["D_render"].pop("reason")
         if (
@@ -198,7 +207,7 @@ def main():
                         directory,
                         {
                             "device": "cpu",
-                            "seed": 0,
+                            "seed": args.seed,
                             "max_steps": 20,
                             "action_steps": 10,
                             "max_seconds": 300,
@@ -227,6 +236,7 @@ def main():
     ready = (
         all(stages[key]["status"] == "PASS" for key in ("A_dependency", "B_assets"))
         and not report["blockers"]
+        and (args.quick or stages["C_reset"]["status"] == "PASS")
     )
     output = {
         "schema_version": 2,

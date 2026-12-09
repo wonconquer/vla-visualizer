@@ -83,7 +83,11 @@ def test_all_real_capture_views_and_play_without_inference(monkeypatch):
     assert any('This capture used:' in e.value for e in app.warning)
     app.radio(key="_learning_page").set_value("Simulation").run()
     assert app.button(key="start_simulation").disabled
-    assert not app.get('imgs')
+    reference = next(box for box in app.expander if box.label.startswith("Recorded example"))
+    assert reference.get("imgs") and reference.get("video")
+    assert len(app.get("imgs")) == len(reference.get("imgs"))
+    assert len(app.get("video")) == len(reference.get("video"))
+    assert not any("Verified initial scene for run" in entry.value for entry in app.caption)
     assert any("Policy: lerobot/smolvla_libero" in e.value for e in app.caption)
 
 

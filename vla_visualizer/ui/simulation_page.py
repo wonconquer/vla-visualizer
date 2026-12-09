@@ -101,12 +101,28 @@ def render_simulation(owner):
         latest = status and status["kind"] == "simulation" and status["state"] in TERMINAL
         if latest:
             job = status["run_id"]
-            if (manager().directory(job) / "rollout.json").is_file():
+            directory = manager().directory(job)
+            if (directory / "rollout.json").is_file():
                 choices = list(dict.fromkeys([job, *choices]))
                 if st.session_state.get("simulation_presented_job") != job:
                     st.session_state["simulation_replay"] = job
                     st.session_state["simulation_presented_job"] = job
+            elif status["state"] != "completed" and (directory / "verified_reset/first_scene.png").is_file():
+                st.image(
+                    str(directory / "verified_reset/first_scene.png"),
+                    caption=f"Verified initial scene for run {job[:12]} · before any policy action",
+                    width="stretch",
+                )
         if not choices:
+            from vla_visualizer.ui.simulation_reference import render_reference
+
+            if latest and status["state"] != "completed":
+                if not (directory / "verified_reset/first_scene.png").is_file():
+                    st.info("This run ended before saving a simulator frame.")
+                render_reference(expanded=True)
+                return
+            if not active and render_reference(expanded=True):
+                return
             st.info(
                 "A genuine LIBERO scene will appear here when the simulator renders its first frame."
             )

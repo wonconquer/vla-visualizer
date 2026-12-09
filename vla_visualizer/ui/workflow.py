@@ -6,6 +6,7 @@ from hashlib import sha256
 from io import BytesIO
 import base64
 from pathlib import Path
+import signal
 from time import monotonic
 import uuid
 
@@ -505,9 +506,12 @@ def _job_feedback(job, owner, initial_state, refresh_terminal):
         if status["kind"] == "simulation":
             latest = status["progress"].get("latest_scene")
             if latest and local_file(directory, latest).is_file():
+                caption = ("Verified task reset preview · before the policy acts"
+                           if latest == "verified_reset/first_scene.png"
+                           else f"Actual simulator frame · control step {status['progress'].get('simulator_control_step', 0)}")
                 st.image(
                     str(local_file(directory, latest)),
-                    caption=f"Actual simulator frame · control step {status['progress'].get('simulator_control_step', 0)}",
+                    caption=caption,
                     width="stretch",
                 )
                 st.caption(
@@ -516,15 +520,28 @@ def _job_feedback(job, owner, initial_state, refresh_terminal):
         if st.button("Cancel execution", key="cancel_job"):
             manager().cancel(job, owner)
     elif status["state"] != "completed":
-        st.warning("The job did not complete. See the diagnostic panel for the exact failure.")
+        state = status["state"]
+        code = status.get("returncode")
         if (directory / "error.json").is_file():
             st.error(present(read_json(directory / "error.json")["message"]))
+        elif state == "failed" and isinstance(code, int) and code < 0:
+            try:
+                cause = signal.Signals(-code).name
+            except ValueError:
+                cause = f"signal {-code}"
+            phase = present(status["progress"].get("phase", "startup"))
+            st.error(f"The worker stopped during {phase} ({cause}, exit code {code}).")
+        else:
+            st.warning(f"The job ended with status: {state.replace('_', ' ')}.")
     with st.expander("Developer details · run / configuration / diagnostics / downloads"):
         st.code(job, language=None)
         st.json(present(status), expanded=False)
-        for name in ("error.json", "preflight.json", "simulation_setup.json", "render_probe.json", "result.json"):
+        for name in ("error.json", "preflight.json", "simulation_setup.json", "render_probe.json",
+                     "task_render_probe.json", "stages.json", "resource_limit.json", "result.json"):
             if (directory / name).exists():
                 st.json(present(read_json(directory / name)), expanded=False)
+        if status["kind"] == "simulation" and status["state"] == "failed":
+            st.caption("For the worker traceback, see worker.log in the run's ZIP.")
         if status["state"] in TERMINAL:
             try:
                 archive = manager().export(job, owner)
