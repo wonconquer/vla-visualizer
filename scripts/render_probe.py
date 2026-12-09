@@ -33,9 +33,14 @@ def render_environment(backend, *, cpu):
     env = {"MUJOCO_GL": backend, "PYOPENGL_PLATFORM": backend}
     if cpu:
         env["LIBGL_ALWAYS_SOFTWARE"] = "1"
+        env["VLA_SIM_CPU_PROFILE"] = os.environ.get("VLA_SIM_CPU_PROFILE", "compact")
+        if env["VLA_SIM_CPU_PROFILE"] == "compact":
+            env["LP_NUM_THREADS"] = "1"
         # robosuite's first controller reset can crash in LLVM's JIT optimizer
         # with Mesa software rendering. Use the same controller functions without JIT.
         env["NUMBA_DISABLE_JIT"] = "1"
+    else:
+        env["VLA_SIM_CPU_PROFILE"] = "reference"
     return env
 
 

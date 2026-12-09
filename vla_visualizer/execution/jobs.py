@@ -333,6 +333,8 @@ class JobManager:
                 )
                 retention_changed = True
             env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+            if config.kind == "simulation":
+                env["VLA_JOB_LAUNCHER_PID"] = str(os.getpid())
             # The inherited file description keeps the flock until supervision ends.
             subprocess.Popen(
                 [
@@ -348,7 +350,7 @@ class JobManager:
                 pass_fds=(lease.fileno(),),
                 start_new_session=True,
                 stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
+                stdout=None if config.kind == "simulation" else subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
             return job_id

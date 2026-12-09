@@ -102,13 +102,15 @@ class LiberoPolicy:
         config.device, config.load_vlm_weights, config.vlm_model_name = self.device, False, backbone
         if self.device == "cuda" and not torch.cuda.is_available():
             raise RuntimeError("CUDA is unavailable.")
-        torch.set_num_threads(8)
-        self.policy = (
-            SmolVLAPolicy.from_pretrained(source, config=config, strict=True)
-            .float()
-            .requires_grad_(False)
-            .eval()
-        )
+        from vla_visualizer.simulation.cpu_runtime import cpu_profile, load_cpu_policy
+
+        compact = self.device == "cpu" and cpu_profile()
+        torch.set_num_threads(2 if compact else 8)
+        if compact:
+            policy = load_cpu_policy(SmolVLAPolicy, source, config)
+        else:
+            policy = SmolVLAPolicy.from_pretrained(source, config=config, strict=True).float()
+        self.policy = policy.requires_grad_(False).eval()
         self.policy.reset()
         self.pre, self.post = make_pre_post_processors(
             config,
@@ -127,6 +129,7 @@ class LiberoPolicy:
                 n: file_sha256(source / n) for n in (*CHECKPOINT_FILES, "train_config.json")
             },
             "load_seconds": perf_counter() - tick,
+            "weight_precision": "checkpoint-native BF16/FP32" if compact else "FP32",
             "state_names": STATE_NAMES,
             "normalization_source": "Native processor statistics from the immutable checkpoint",
             "training_dataset": training["dataset"]["repo_id"],

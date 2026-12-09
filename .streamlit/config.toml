@@ -6,4 +6,5 @@ secondaryBackgroundColor = "#EDF1E8"
 textColor = "#183A36"
 
 [server]
+fileWatcherType = "none"
 maxUploadSize = 12

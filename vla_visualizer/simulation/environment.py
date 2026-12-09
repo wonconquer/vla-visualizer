@@ -3,6 +3,9 @@
 import importlib.util
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from vla_visualizer.simulation.cpu_runtime import cpu_profile, prepare_scene_assets
 
 from vla_visualizer.config import path_setting
 from vla_visualizer.execution.jobs import atomic_json
@@ -22,13 +25,14 @@ def scene_rgb(observation):
     return np.ascontiguousarray(observation["pixels"]["image"][::-1, ::-1])
 
 
-def import_libero():
+def import_libero(render_assets=None, config=None):
     """Configure the pinned task assets before LIBERO initializes its package."""
     spec = importlib.util.find_spec("libero")
     if spec is None:
         raise ModuleNotFoundError("No module named 'libero'", name="libero")
     package = Path(next(iter(spec.submodule_search_locations))) / "libero"
-    config = path_setting("VLA_LIBERO_CONFIG", ".cache/libero/config")
+    root = assets_dir() if render_assets is None else render_assets
+    config = config or path_setting("VLA_LIBERO_CONFIG", ".cache/libero/config")
     config.mkdir(parents=True, exist_ok=True)
     os.environ["LIBERO_CONFIG_PATH"] = str(config)
     backend = os.environ.get("MUJOCO_GL")
@@ -39,7 +43,7 @@ def import_libero():
         config / "config.yaml",
         {
             "benchmark_root": str(package),
-            "assets": str(assets_dir()),
+            "assets": str(root),
             "bddl_files": str(package / "bddl_files"),
             "init_states": str(package / "init_files"),
             "datasets": str(config / "unused_datasets"),
@@ -47,17 +51,28 @@ def import_libero():
     )
     import libero.libero as runtime
 
-    runtime._assets_path_cache = str(assets_dir())
+    runtime._assets_path_cache = str(root)
     return runtime
 
 
 class LiberoEnvironment:
     def __init__(self):
         self.env = None
+        self.asset_workspace = None
 
     def reset(self, seed: int):
-        verify_assets()
-        import_libero()
+        manifest = verify_assets()
+        resized = {}
+        compact = cpu_profile()
+        if compact:
+            self.asset_workspace = TemporaryDirectory(
+                prefix="libero-render-", dir=os.environ.get("VLA_SIM_TEMP_DIR")
+            )
+            root = Path(self.asset_workspace.name)
+            resized = prepare_scene_assets(assets_dir(), root / "assets", manifest)
+            import_libero(root / "assets", root / "config")
+        else:
+            import_libero()
         from libero.libero import benchmark
         from lerobot.envs.libero import LiberoEnv
 
@@ -77,7 +92,7 @@ class LiberoEnvironment:
             num_steps_wait=10,
             control_freq=20,
             control_mode="relative",
-            hard_reset=True,
+            hard_reset=not compact,
         )
         observation, info = self.env.reset(seed=seed)
         controller = self.env._env.robots[0].controller
@@ -96,6 +111,8 @@ class LiberoEnvironment:
             "output_max": np.asarray(controller.output_max).tolist(),
             "physics_timestep_seconds": float(self.env._env.sim.model.opt.timestep),
             "control_frequency_hz": 20,
+            "cpu_profile": "compact" if compact else "reference",
+            "resized_render_textures": resized,
             "warmup_control_steps": 10,
             "official_initial_state_index": 0,
             "asset_lookup": "project manifest / explicit hf-libero runtime cache path",
@@ -109,8 +126,11 @@ class LiberoEnvironment:
         return float(self.env._env.sim.data.time)
 
     def close(self):
-        if self.env is not None:
-            try:
+        try:
+            if self.env is not None:
                 self.env.close()
-            finally:
-                self.env = None
+        finally:
+            self.env = None
+            if self.asset_workspace is not None:
+                self.asset_workspace.cleanup()
+                self.asset_workspace = None

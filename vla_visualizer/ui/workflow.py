@@ -522,7 +522,16 @@ def _job_feedback(job, owner, initial_state, refresh_terminal):
     elif status["state"] != "completed":
         state = status["state"]
         code = status.get("returncode")
-        if (directory / "error.json").is_file():
+        limit = directory / "resource_limit.json"
+        if (
+            status["kind"] == "simulation" and state == "resource_limit"
+            and limit.is_file() and read_json(limit).get("phase") == "memory"
+        ):
+            st.warning(
+                "The live simulation reached the memory budget for this host. "
+                "You can still explore the course and play the recorded example."
+            )
+        elif (directory / "error.json").is_file():
             st.error(present(read_json(directory / "error.json")["message"]))
         elif state == "failed" and isinstance(code, int) and code < 0:
             try:

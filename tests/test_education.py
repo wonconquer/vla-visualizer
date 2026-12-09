@@ -50,7 +50,9 @@ def test_educational_replay_clock():
     assert advance(4,0,12,13,True,1)==(12,False,4)
 
 
-def test_all_real_capture_views_and_play_without_inference(monkeypatch):
+def test_all_real_capture_views_and_play_without_inference(monkeypatch, tmp_path):
+    # This case checks that the recorded example works with an unavailable worker.
+    monkeypatch.setenv("VLA_SIM_PYTHON", str(tmp_path / "unavailable-worker"))
     from vla_visualizer.execution.jobs import JobManager
     from vla_visualizer.inference.runner import InferenceRunner
     def forbidden(*args, **kwargs):

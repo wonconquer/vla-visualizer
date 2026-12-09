@@ -79,6 +79,10 @@ def test_portable_cache(monkeypatch):
 
 
 def test_primary_ui_selectors_and_recorded_replay_never_infer(monkeypatch, tmp_path):
+    from vla_visualizer.ui import simulation_page
+
+    # A ready worker permits an explicit run. Navigation must not submit a job.
+    monkeypatch.setattr(simulation_page, "worker_readiness", lambda: {"start_blockers": []})
     from vla_visualizer.inference.runner import InferenceRunner
     from vla_visualizer.execution.jobs import JobManager
 
@@ -95,7 +99,7 @@ def test_primary_ui_selectors_and_recorded_replay_never_infer(monkeypatch, tmp_p
     assert app.selectbox(key="instruction_example_baseline").value == "Pick up the cube and place it in the box."
     assert not app.get("graphviz_chart")
     app.radio(key="_learning_page").set_value("Simulation").run()
-    assert not app.exception and app.button(key="start_simulation").disabled
+    assert not app.exception and not app.button(key="start_simulation").disabled
     app.radio(key="_learning_page").set_value("Advanced").run()
     app.radio(key="_experiment_track").set_value("Training and checkpoints").run()
     assert not app.exception

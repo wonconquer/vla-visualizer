@@ -1,5 +1,7 @@
 """LIBERO task controls and run-scoped playback."""
 
+import os
+
 import streamlit as st
 
 from vla_visualizer.config import bounded_setting
@@ -21,6 +23,14 @@ def render_simulation(owner):
         st.subheader("LIBERO Spatial", anchor=False)
         st.write("**Task 0** · " + INSTRUCTION.capitalize() + ".")
         st.caption("Policy: " + MODEL)
+        if (
+            st.session_state.get("worker_device", "cpu") == "cpu"
+            and os.getenv("VLA_SIM_CPU_PROFILE", "compact") == "compact"
+        ):
+            st.caption(
+                "Live CPU runs use the checkpoint’s native precision and smaller surface textures. "
+                "Both cameras supply 256 × 256 observations."
+            )
         report = st.session_state.get("simulation_readiness")
         run, check = st.columns([1.5, 1])
         terminal_run = (
