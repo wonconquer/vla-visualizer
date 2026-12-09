@@ -36,6 +36,24 @@ existing time, storage and concurrency limits. Use `VLA_DOWNLOAD_MODELS=0` for
 cache-only operation. The recorded views remain usable if a model download or job
 fails. Share no private session receipts. Runtime files may be lost on restart.
 
+
+## Recorded SO100 episode exploration
+
+Deployment looks for the pinned SO100 v2.1 catalog in `assets/datasets/so100`.
+The bundled episode 0 includes its action Parquet and both original AV1 camera
+streams. `VLA_DATASET_DIR` overrides this location. The app makes no dataset
+downloads and only requests the frame selected in the episode explorer. Use an
+FFmpeg build with an AV1 software decoder. If the catalog, videos or Parquet are
+missing, the explorer only lists complete episodes. The canonical example
+remains available.
+
+To prepare or add episode 1 from a network-enabled machine, run this from the
+checkout root and review the acquisition report before committing the new data:
+
+```bash
+python -m scripts.prepare_so100 --episodes 0 1 --allow-download
+```
+
 ## Run a LIBERO Spatial task
 
 The root `requirements.txt` includes the simulator runtime from
@@ -74,9 +92,13 @@ where a native driver crash (for example SIGSEGV) prevents that retry, set
 `.cache/libero/assets` and `.cache/libero/hub`. With a pre-populated cache
 use `VLA_DOWNLOAD_MODELS=0` for offline execution.
 
-The Simulation page also includes a bundled policy rollout under **Recorded
-example**. Visitors can inspect the camera frames and applied commands without
-starting a worker. The caption identifies the original run and task outcome.
+The Simulation page lists saved runs by ID, task and worker outcome. Choose
+**Open replay** to load the selected recording or **Open recorded example** to
+load the bundled rollout. Starting a new run closes the replay and gives
+Streamlit a full rerun to release unused session media before starting the
+worker. To remove a finished run from your session, choose **Delete saved run**
+and confirm its ID. The confirmation reports allocated file bytes removed
+from that run. Shared hard-linked files are excluded from this total.
 
 For a failure, open **Developer details** for the affected run. `stages.json`
 records the rollout stage and `render_probe.json` records the primitive rendering test.
@@ -145,6 +167,13 @@ group combined. The launcher is Streamlit for a browser-submitted run. Summed
 RSS can count shared pages more than once. Video playback still needs a browser
 check. For failures, see the last phase, `resource_limit.json` when present,
 and the run's `worker.log`. An OOM kill can stop a worker before the next sample.
+The worker records `memory_samples.json` before and after policy loading and the
+first inference attempt. It separates launcher and worker RSS from container
+memory and file-cache counters when the host exposes them. The terminal status
+reports any live process IDs still in the worker group after cleanup. The
+simulation path verifies the pinned model SHA-256 once before memory mapping.
+Compact CPU loading advises Linux to reclaim already-verified file ranges.
+This is advisory and leaves the configured memory guard unchanged.
 
 To download the execution record, open **Developer details**, select **Prepare
 run download (ZIP)**, then **Download completed artifacts (ZIP)**. The exported

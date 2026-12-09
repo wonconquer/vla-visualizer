@@ -93,7 +93,8 @@ def prepare_rollout(directory, device, *, seed=0, progress, check_cancel):
         if readiness["model_blockers"]:
             progress("Preparing the pinned policy and tokenizer", **scene)
             prepare_models(
-                "simulation", allow_download=True, output=directory / "prepared_models.json"
+                "simulation", allow_download=True, output=directory / "prepared_models.json",
+                defer_policy_checksums=True,
             )
         details["status"] = "prepared" if readiness["model_blockers"] else "cached"
 

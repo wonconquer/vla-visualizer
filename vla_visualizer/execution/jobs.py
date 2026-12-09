@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -191,20 +193,62 @@ class JobManager:
             "progress": read_json(progress) if progress.exists() else {},
         }
 
-    def completed(self, owner, kind=None):
+    def _owned_records(self, owner, kind, states):
         owner_hash = hashlib.sha256(owner.encode()).hexdigest()
-        records = [read_json(p) for p in self.root.glob("*/status.json")]
-        return sorted(
-            [
-                r
-                for r in records
-                if r.get("owner_hash") == owner_hash
-                and r["state"] == "completed"
-                and (kind is None or r["kind"] == kind)
-            ],
-            key=lambda r: r.get("created_unix", 0),
-            reverse=True,
-        )
+        records = []
+        for path in self.root.glob("*/status.json"):
+            try:
+                item = read_json(path)
+            except FileNotFoundError:
+                continue
+            if (
+                item.get("owner_hash") == owner_hash
+                and item["state"] in states
+                and (kind is None or item["kind"] == kind)
+            ):
+                records.append(item)
+        return sorted(records, key=lambda item: item.get("created_unix", 0), reverse=True)
+
+    def completed(self, owner, kind=None):
+        return self._owned_records(owner, kind, {"completed"})
+
+    def saved_simulations(self, owner):
+        """List terminal owned simulation summaries without reading media or rollout records."""
+        rows = self._owned_records(owner, "simulation", TERMINAL)
+        for row in rows:
+            directory = self.directory(row["run_id"])
+            try:
+                config = read_json(directory / "config.json")
+            except FileNotFoundError:
+                config = {}
+            row["task"] = config.get("simulation_task_id", 0)
+            row["has_replay"] = (directory / "rollout.json").is_file()
+        return rows
+
+    def delete_saved_simulation(self, job_id, owner):
+        with (self.root / ".admission.lock").open("a+") as admission:
+            fcntl.flock(admission, fcntl.LOCK_EX)
+            directory = self.directory(job_id)
+            if directory.is_symlink():
+                raise ValueError("This run directory is invalid.")
+            status = self.status(job_id, owner)
+            if status["kind"] != "simulation" or status["state"] not in TERMINAL:
+                raise ValueError("Only your finished simulation runs can be deleted.")
+            if status["run_id"] != job_id:
+                raise ValueError("The simulation run identity does not match its directory.")
+            files = {}
+            for folder, _, names in os.walk(directory):
+                for name in names:
+                    info = (Path(folder) / name).lstat()
+                    if stat.S_ISREG(info.st_mode):
+                        entry = files.setdefault((info.st_dev, info.st_ino), [info, 0])
+                        entry[1] += 1
+            recovered = sum(info.st_blocks * 512 for info, count in files.values() if count == info.st_nlink)
+            shutil.rmtree(directory)
+            retention = self._retention()
+            if retention["archived"].pop(job_id, None) is not None:
+                atomic_json(self.root / ".record_retention.json", retention)
+            return recovered
 
     def inventory(self):
         records = [read_json(p) for p in self.root.glob("*/status.json")]
@@ -400,6 +444,11 @@ class JobManager:
             (self.directory(job_id) / "cancel").touch()
 
     def export(self, job_id: str, owner: str) -> bytes:
+        with (self.root / ".admission.lock").open("a+") as admission:
+            fcntl.flock(admission, fcntl.LOCK_SH)
+            return self._export(job_id, owner)
+
+    def _export(self, job_id: str, owner: str) -> bytes:
         status = self.status(job_id, owner)
         if status["state"] not in TERMINAL:
             raise ValueError("Only finished jobs can be exported.")
@@ -430,6 +479,7 @@ class JobManager:
             "peak_launcher_stack_rss_kib_sampled", "peak_artifact_bytes_sampled",
             "artifact_bytes", "policy_requests", "control_steps", "task_success",
             "rollout_termination", "video_saved", "model_files_present_at_preflight",
+            "remaining_live_worker_pids",
             "resource_limit_phase", "worker_limit_mib", "container_limit_bytes",
             "rollout_wall_seconds", "simulated_seconds", "inference_seconds",
             "environment_step_seconds", "policy_load_seconds", "video_encoding_seconds",

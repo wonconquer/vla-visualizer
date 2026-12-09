@@ -85,6 +85,8 @@ def test_all_real_capture_views_and_play_without_inference(monkeypatch, tmp_path
     assert any('This capture used:' in e.value for e in app.warning)
     app.radio(key="_learning_page").set_value("Simulation").run()
     assert app.button(key="start_simulation").disabled
+    assert not app.get("video")
+    app.button(key="open_libero_reference").click().run()
     reference = next(box for box in app.expander if box.label.startswith("Recorded example"))
     assert reference.get("imgs") and reference.get("video")
     assert len(app.get("imgs")) == len(reference.get("imgs"))

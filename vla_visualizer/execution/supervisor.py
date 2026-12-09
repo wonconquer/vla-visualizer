@@ -16,18 +16,20 @@ from vla_visualizer.execution.jobs import atomic_json, initial_model_cache_state
 from vla_visualizer.execution.memory import container_memory_files, memory_pressure
 
 
-def group_rss_kib(pid: int) -> int:
-    total = 0
+def group_members(pid: int):
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
             continue
         try:
             stat = (entry / "stat").read_text().rsplit(")", 1)[1].split()
             if int(stat[2]) == pid:  # process group
-                total += process_rss_kib(entry)
+                yield entry, stat[0]
         except (FileNotFoundError, ProcessLookupError, PermissionError):
             pass
-    return total
+
+
+def group_rss_kib(pid: int) -> int:
+    return sum(process_rss_kib(entry) for entry, _ in group_members(pid))
 
 
 def process_rss_kib(proc_entry: Path) -> int:
@@ -67,7 +69,7 @@ def supervise(directory: Path, python: str) -> None:
     simulation = config["kind"] == "simulation"
     launcher_pid = env.pop("VLA_JOB_LAUNCHER_PID", "")
     if simulation:
-        env.update(PYTHONFAULTHANDLER="1", PYTHONUNBUFFERED="1")
+        env.update(PYTHONFAULTHANDLER="1", PYTHONUNBUFFERED="1", VLA_JOB_LAUNCHER_PID=launcher_pid)
     compact = (
         simulation and config.get("device") == "cpu"
         and env.get("VLA_SIM_CPU_PROFILE", "compact") == "compact"
@@ -181,6 +183,20 @@ def supervise(directory: Path, python: str) -> None:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+        remaining = []
+        if simulation and process is not None:
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                status["cleanup_warning"] = "The worker did not exit within five seconds of termination."
+            deadline = time.monotonic() + 1
+            while True:
+                remaining = [
+                    int(entry.name) for entry, state in group_members(process.pid) if state != "Z"
+                ]
+                if not remaining or time.monotonic() >= deadline:
+                    break
+                time.sleep(0.02)
         if scratch is not None:
             scratch.cleanup()
         if (
@@ -210,6 +226,7 @@ def supervise(directory: Path, python: str) -> None:
                 "task_success": None,
                 "rollout_termination": reason,
                 "video_saved": False,
+                "remaining_live_worker_pids": remaining,
             }
             simulation_summary["model_files_present_at_preflight"] = initial_model_cache_state(directory)
             for name in ("rollout.json", "resource_limit.json"):

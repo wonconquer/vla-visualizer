@@ -6,6 +6,7 @@ import resource
 import time
 
 from vla_visualizer.execution.jobs import atomic_json
+from vla_visualizer.execution.memory import memory_snapshot
 from vla_visualizer.execution.worker import progress, check_cancel
 from vla_visualizer.simulation.tasks import active_task, task_spec, resolve_instruction
 from vla_visualizer.simulation.compatibility import (
@@ -109,6 +110,12 @@ def run_rollout(directory: Path, config: dict):
         "video": None,
         "truncated": False,
     }
+    memory = {}
+
+    def sample_memory(stage):
+        memory[stage] = {"unix_seconds": time.time(), **memory_snapshot(os.environ.get("VLA_JOB_LAUNCHER_PID"))}
+        atomic_json(directory / "memory_samples.json", memory)
+
     total = 0
     current_stage = "C_reset"
     try:
@@ -140,10 +147,14 @@ def run_rollout(directory: Path, config: dict):
             max_steps=config["max_steps"],
         )
         current_stage = "E_policy"
-        if config.get("libero_checkpoint_dir"):
-            policy.load(config["libero_checkpoint_dir"])
-        else:
-            policy.load()
+        sample_memory("before_policy_load")
+        try:
+            if config.get("libero_checkpoint_dir"):
+                policy.load(config["libero_checkpoint_dir"])
+            else:
+                policy.load()
+        finally:
+            sample_memory("after_policy_load_attempt")
         mark("E_policy", "PASS")
         record["policy"] = policy.metadata
         record["termination"] = "running"
@@ -174,7 +185,13 @@ def run_rollout(directory: Path, config: dict):
                 if record["frames"]
                 else camera_files[CAMERA_MAP[0][0]],
             )
-            chunk, captured, seconds = policy.predict(prepared, state, capture=capture)
+            if request_index == 0:
+                sample_memory("before_first_inference")
+            try:
+                chunk, captured, seconds = policy.predict(prepared, state, capture=capture)
+            finally:
+                if request_index == 0:
+                    sample_memory("after_first_inference_attempt")
             mark("G_inference", "PASS", inference_request=request_index)
             if request_index >= 1 and total > 0:
                 mark(

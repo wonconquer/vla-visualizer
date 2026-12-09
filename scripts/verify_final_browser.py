@@ -178,9 +178,11 @@ async def verify(args):
         start = page.get_by_role("button", name="Run simulation", exact=True)
         if await start.is_disabled():
             result["simulation_status"] = "BLOCKED_PREREQUISITES"
+            await page.get_by_role("button", name="Open recorded example", exact=True).click()
         elif args.execute:
             await start.click()
             await completed("Simulation")
+            await page.get_by_role("button", name="Open replay", exact=True).click()
             replay = page.get_by_text(re.compile(r"Saved replay · Original run [0-9a-f]+"))
             await replay.wait_for(timeout=240000)
             result["simulation_replay"] = await replay.inner_text()

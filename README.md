@@ -50,7 +50,7 @@ Enter to pin its representation.
 ```bash
 .venv/bin/python -m scripts.prepare_models baseline --allow-download --output outputs/model_preparation.json
 .venv/bin/python -m scripts.job baseline
-# Optional: only the first two dataset episodes and their two camera videos
+# Optional: add episode 1 to the bundled episode 0 and its two camera videos
 .venv/bin/python -m scripts.prepare_so100 --episodes 0 1 --allow-download
 ```
 

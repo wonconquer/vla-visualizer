@@ -108,6 +108,9 @@ def test_memory_limit_stops_worker_and_keeps_recorded_pages(tmp_path, monkeypatc
     app.run()
     assert not app.exception
     assert any("reached the memory budget" in node.value for node in app.warning)
+    assert status["remaining_live_worker_pids"] == []
+    assert not app.get("video")
+    app.button(key="open_libero_reference").click().run()
     assert app.get("video") and app.select_slider(key="example_libero_step")
     app.radio(key="_learning_page").set_value("Overview").run()
     assert not app.exception and app.title

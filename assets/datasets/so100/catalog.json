@@ -1,0 +1,155 @@
+{
+  "repo": "lerobot/svla_so100_pickplace",
+  "revision": "87169e502b742f989b96c952bff7af55e248d467",
+  "remote_metadata": {
+    "codebase_version": "v2.1",
+    "robot_type": "so100",
+    "total_episodes": 50,
+    "total_frames": 19631,
+    "total_tasks": 1,
+    "total_videos": 100,
+    "total_chunks": 1,
+    "chunks_size": 1000,
+    "fps": 30,
+    "splits": {
+      "train": "0:50"
+    },
+    "data_path": "data/chunk-{episode_chunk:03d}/episode_{episode_index:06d}.parquet",
+    "video_path": "videos/chunk-{episode_chunk:03d}/{video_key}/episode_{episode_index:06d}.mp4",
+    "features": {
+      "action": {
+        "dtype": "float32",
+        "shape": [
+          6
+        ],
+        "names": [
+          "main_shoulder_pan",
+          "main_shoulder_lift",
+          "main_elbow_flex",
+          "main_wrist_flex",
+          "main_wrist_roll",
+          "main_gripper"
+        ]
+      },
+      "observation.state": {
+        "dtype": "float32",
+        "shape": [
+          6
+        ],
+        "names": [
+          "main_shoulder_pan",
+          "main_shoulder_lift",
+          "main_elbow_flex",
+          "main_wrist_flex",
+          "main_wrist_roll",
+          "main_gripper"
+        ]
+      },
+      "observation.images.top": {
+        "dtype": "video",
+        "shape": [
+          480,
+          640,
+          3
+        ],
+        "names": [
+          "height",
+          "width",
+          "channels"
+        ],
+        "info": {
+          "video.fps": 30.0,
+          "video.height": 480,
+          "video.width": 640,
+          "video.channels": 3,
+          "video.codec": "av1",
+          "video.pix_fmt": "yuv420p",
+          "video.is_depth_map": false,
+          "has_audio": false
+        }
+      },
+      "observation.images.wrist": {
+        "dtype": "video",
+        "shape": [
+          480,
+          640,
+          3
+        ],
+        "names": [
+          "height",
+          "width",
+          "channels"
+        ],
+        "info": {
+          "video.fps": 30.0,
+          "video.height": 480,
+          "video.width": 640,
+          "video.channels": 3,
+          "video.codec": "av1",
+          "video.pix_fmt": "yuv420p",
+          "video.is_depth_map": false,
+          "has_audio": false
+        }
+      },
+      "timestamp": {
+        "dtype": "float32",
+        "shape": [
+          1
+        ],
+        "names": null
+      },
+      "frame_index": {
+        "dtype": "int64",
+        "shape": [
+          1
+        ],
+        "names": null
+      },
+      "episode_index": {
+        "dtype": "int64",
+        "shape": [
+          1
+        ],
+        "names": null
+      },
+      "index": {
+        "dtype": "int64",
+        "shape": [
+          1
+        ],
+        "names": null
+      },
+      "task_index": {
+        "dtype": "int64",
+        "shape": [
+          1
+        ],
+        "names": null
+      }
+    }
+  },
+  "metadata_source": "Pinned dataset metadata; see the operator's preparation report for file acquisition.",
+  "episodes": {
+    "0": {
+      "parquet": "data/chunk-000/episode_000000.parquet",
+      "videos": {
+        "observation.images.top": "videos/chunk-000/observation.images.top/episode_000000.mp4",
+        "observation.images.wrist": "videos/chunk-000/observation.images.wrist/episode_000000.mp4"
+      },
+      "frames": 454,
+      "timestamp_range": [
+        0.0,
+        15.100000381469727
+      ],
+      "source_sha256": {
+        "data/chunk-000/episode_000000.parquet": "35d98dcc0bf846749cf1b674011c0fcd4215510a197f7f9f3b3d1a08fec788e9",
+        "videos/chunk-000/observation.images.top/episode_000000.mp4": "0a2468d734b926fbd1ff39aa02eb9ffea263187b6c904c94284b70e6d485c321",
+        "videos/chunk-000/observation.images.wrist/episode_000000.mp4": "f0d96c607243383274d1871c043fd429343481e7c477b19169964fbad3b579ac"
+      }
+    }
+  },
+  "prepared_episode_count": 1,
+  "tasks": {
+    "0": "Pick up the cube and place it in the box."
+  }
+}

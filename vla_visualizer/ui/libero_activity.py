@@ -122,6 +122,14 @@ def _view_saved_run(job):
     go("Simulation")
 
 
+def queue_simulation(config):
+    state = st.session_state
+    for key in ("simulation_open_run", "simulation_reference_open", "libero_open_replay", "simulation_delete_run"):
+        state.pop(key, None)
+    state["simulation_pending"] = config
+    state["simulation_launch_ready"] = False
+
+
 def _start_in_simulation():
     st.session_state["libero_replan"] = st.session_state["intermediate_libero_replan"]
     st.session_state["libero_run_requested"] = True
@@ -304,9 +312,7 @@ def render_comparison(owner, manager, selected, record, completed, busy):
             "Run matching pretrained policy", key=f"libero_baseline_{selected}", disabled=busy
         ):
             try:
-                st.session_state["active_job"] = manager.submit(
-                    JobConfig(kind="simulation", **config), owner
-                )
+                queue_simulation(JobConfig(kind="simulation", **config))
                 st.rerun()
             except (OSError, ValueError, RuntimeError, PermissionError) as exc:
                 st.error(present(str(exc)))

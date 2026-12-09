@@ -459,7 +459,11 @@ def consume_completed(owner):
     job = st.session_state.get("active_job")
     if not job:
         return None
-    status = manager().status(job, owner)
+    try:
+        status = manager().status(job, owner)
+    except FileNotFoundError:
+        st.session_state.pop("active_job", None)
+        return None
     if status["state"] == "completed" and st.session_state.get("education_loaded_job") != job:
         directory = manager().directory(job)
         if status["kind"] == "baseline":
@@ -548,7 +552,7 @@ def _job_feedback(job, owner, initial_state, refresh_terminal):
         st.json(present({key: value for key, value in status.items() if key != "owner_hash"}), expanded=False)
         for name in ("error.json", "initial_preflight.json", "preflight.json", "simulation_setup.json",
                      "render_probe.json", "task_render_probe.json", "renderer_retry.json",
-                     "stages.json", "resource_limit.json", "result.json"):
+                     "stages.json", "resource_limit.json", "memory_samples.json", "result.json"):
             if (directory / name).exists():
                 st.json(present(read_json(directory / name)), expanded=False)
         if status["kind"] == "simulation" and status["state"] == "failed":
@@ -626,45 +630,52 @@ def render_explorer(kind, owner):
         format_func=lambda key: next(m.display_name for m in models if m.model_id == key),
         key="education_model",
     )
-    scenarios = [
-        "SO100 · canonical baseline · episode 0 / frame 0",
-        "SO100 · dataset episode/frame exploration",
-    ]
-    scenario = cols[1].selectbox("Scenario", scenarios, key=f"education_scenario_{kind}")
+    from vla_visualizer.data.so100 import catalog, decoder_available, episode_rows
+
+    canonical = "SO100 · canonical baseline · episode 0 / frame 0"
+    exploration = "SO100 · dataset episode/frame exploration"
+    prepared = catalog()
+    episodes = sorted(int(index) for index in prepared["episodes"])
+    scenarios = [canonical, exploration] if episodes and decoder_available() else [canonical]
+    scenario_key = f"education_scenario_{kind}"
+    if st.session_state.get(scenario_key) not in scenarios:
+        st.session_state[scenario_key] = canonical
+    scenario = cols[1].selectbox("Scenario", scenarios, key=scenario_key)
+    if exploration not in scenarios:
+        st.info("Recorded episode exploration is unavailable. The canonical SO100 example and its training data are available.")
     observation_mode = "canonical"
     observation_ready = True
     episode = frame = 0
     selected_observation = None
-    if scenario == scenarios[1]:
-        from vla_visualizer.data.so100 import catalog
-
-        prepared = catalog()
-        episodes = sorted(int(x) for x in prepared["episodes"])
+    if scenario == exploration:
         remote = prepared.get("remote_metadata") or {}
         st.caption(
             f"Remote pinned metadata: {remote.get('total_episodes', 'Not verified')} episodes / {remote.get('total_frames', 'Not verified')} frames · Locally prepared: {len(episodes)} episodes · Only prepared episodes are selectable."
         )
-        if episodes:
-            picks = st.columns([1, 3])
-            if st.session_state.get("dataset_episode") not in episodes:
-                st.session_state["dataset_episode"] = episodes[0]
-            episode = picks[0].selectbox("Dataset episode", episodes, key="dataset_episode")
-            count = prepared["episodes"][str(episode)]["frames"]
-            if st.session_state.get("dataset_frame", 0) >= count:
-                st.session_state["dataset_frame"] = 0
-            frame = picks[1].slider("Recorded frame", 0, count - 1, key="dataset_frame")
-            try:
-                selected_observation = dataset_observation(episode, frame)
-                st.session_state["education_observation"] = selected_observation
-                observation_mode = "dataset"
-            except Exception as exc:
-                observation_ready = False
-                st.error(present(str(exc)))
-        else:
+        picks = st.columns([1, 3])
+        if st.session_state.get("dataset_episode") not in episodes:
+            st.session_state["dataset_episode"] = episodes[0]
+        episode = picks[0].selectbox("Dataset episode", episodes, key="dataset_episode")
+        count = prepared["episodes"][str(episode)]["frames"]
+        if st.session_state.get("dataset_frame", 0) >= count:
+            st.session_state["dataset_frame"] = 0
+        frame = picks[1].slider("Recorded frame", 0, count - 1, key="dataset_frame")
+        try:
+            selected_observation = dataset_observation(episode, frame)
+            st.session_state["education_observation"] = selected_observation
+            observation_mode = "dataset"
+            if kind == "training":
+                with st.expander("Preview the selected training observation"):
+                    views = st.columns(2)
+                    for panel, (camera, image) in zip(views, selected_observation.images.items(), strict=True):
+                        panel.image(image, caption=camera.rsplit(".", 1)[-1].title() + " camera")
+                    row = episode_rows(episode)[frame]
+                    st.caption(f"Episode {episode} · frame {frame} · timestamp {row['timestamp']:.3f} s")
+                    st.write("Recorded action", row["action"])
+        except Exception as exc:
             observation_ready = False
-            st.warning(
-                "No local episodes are prepared. Prepare dataset files or select the canonical scenario."
-            )
+            st.session_state.pop("education_observation", None)
+            st.error(present(str(exc)))
     else:
         st.session_state.pop("education_observation", None)
     examples = INSTRUCTION_EXAMPLES if kind == "baseline" else INSTRUCTION_EXAMPLES[:1]

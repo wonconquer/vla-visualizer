@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 
 
-def prepare_models(pair, allow_download, output):
+def prepare_models(pair, allow_download, output, *, defer_policy_checksums=False):
     from vla_visualizer.adapters.smolvla import SmolVLAAdapter, file_sha256
     from vla_visualizer.adapters.smolvla_config import (
         BACKBONE, BACKBONE_FILES, BACKBONE_REVISION, CHECKPOINT_FILES, MVP_CHECKPOINT,
@@ -28,14 +28,16 @@ def prepare_models(pair, allow_download, output):
     ):
         options = LoadOptions(cache_dir=str(destination), local_files_only=not allow_download)
         path = Path(SmolVLAAdapter._snapshot(repo, pin, names, options))
+        verify = not (defer_policy_checksums and repo == model)
         records.append(
             {
                 "repo": repo,
                 "revision": pin,
+                "verification": "SHA-256 recorded" if verify else "Checked during policy loading",
                 "files": {
                     name: {
                         "bytes": (path / name).stat().st_size,
-                        "sha256": file_sha256(path / name),
+                        **({"sha256": file_sha256(path / name)} if verify else {}),
                     }
                     for name in names
                 },

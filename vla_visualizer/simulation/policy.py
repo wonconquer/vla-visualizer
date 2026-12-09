@@ -2,7 +2,9 @@
 
 from contextlib import nullcontext
 from dataclasses import asdict, replace
+import hashlib
 import json
+import os
 from pathlib import Path
 from time import perf_counter
 
@@ -14,6 +16,34 @@ from vla_visualizer.simulation.compatibility import (
     STATE_NAMES,
     backbone_cache,
 )
+
+
+def verify_checkpoint_files(source, expected, *, compact):
+    """Verify the pinned files once, before the checkpoint is mapped by the policy."""
+    from vla_visualizer.adapters.smolvla import file_sha256
+
+    checksums = {}
+    for name, reference in expected.items():
+        path = source / name
+        if compact and name == "model.safetensors":
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                offset = 0
+                while block := stream.read(4 * 1024**2):
+                    digest.update(block)
+                    # Each consumed range can be reclaimed before safetensors maps the file.
+                    if hasattr(os, "posix_fadvise"):
+                        try:
+                            os.posix_fadvise(stream.fileno(), offset, len(block), os.POSIX_FADV_DONTNEED)
+                        except OSError:
+                            pass
+                    offset += len(block)
+            checksums[name] = digest.hexdigest()
+        else:
+            checksums[name] = file_sha256(path)
+        if checksums[name] != reference:
+            raise ValueError(f"Pinned LIBERO checkpoint checksum mismatch: {name}")
+    return checksums
 
 
 class LiberoPolicy:
@@ -30,7 +60,6 @@ class LiberoPolicy:
             BACKBONE_REVISION,
             CHECKPOINT_FILES,
             SmolVLAAdapter,
-            file_sha256,
         )
         from vla_visualizer.contracts import LoadOptions
         from lerobot.envs.configs import LiberoEnv
@@ -47,6 +76,14 @@ class LiberoPolicy:
                 MODEL, REVISION, (*CHECKPOINT_FILES, "train_config.json"), options
             )
         )
+        from vla_visualizer.simulation.cpu_runtime import cpu_profile, load_cpu_policy
+        from vla_visualizer.simulation.training import _fixture_manifest
+
+        compact = self.device == "cpu" and cpu_profile()
+        expected = _fixture_manifest()["base_artifact_sha256"]
+        if set(expected) != set((*CHECKPOINT_FILES, "train_config.json")):
+            raise ValueError("The pinned LIBERO checkpoint file list differs from the verified manifest.")
+        checksums = verify_checkpoint_files(source, expected, compact=compact)
         config = SmolVLAConfig.from_pretrained(source)
         if (
             tuple(config.image_features) != tuple(dst for _, dst in CAMERA_MAP)
@@ -102,9 +139,6 @@ class LiberoPolicy:
         config.device, config.load_vlm_weights, config.vlm_model_name = self.device, False, backbone
         if self.device == "cuda" and not torch.cuda.is_available():
             raise RuntimeError("CUDA is unavailable.")
-        from vla_visualizer.simulation.cpu_runtime import cpu_profile, load_cpu_policy
-
-        compact = self.device == "cpu" and cpu_profile()
         torch.set_num_threads(2 if compact else 8)
         if compact:
             policy = load_cpu_policy(SmolVLAPolicy, source, config)
@@ -125,9 +159,7 @@ class LiberoPolicy:
         self.metadata = {
             "model": MODEL,
             "revision": REVISION,
-            "artifact_sha256": {
-                n: file_sha256(source / n) for n in (*CHECKPOINT_FILES, "train_config.json")
-            },
+            "artifact_sha256": checksums,
             "load_seconds": perf_counter() - tick,
             "weight_precision": "checkpoint-native BF16/FP32" if compact else "FP32",
             "state_names": STATE_NAMES,

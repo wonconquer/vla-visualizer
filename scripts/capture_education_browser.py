@@ -74,6 +74,7 @@ async def verify(url, output):
         await page.get_by_role("radio", name="Simulation", exact=True).check()
         await page.get_by_role("button", name="Recheck", exact=True).click()
         await page.get_by_role("button", name="Run simulation", exact=True).wait_for()
+        await page.get_by_role("button", name="Open recorded example", exact=True).click()
         await shot("05_simulation_status")
         await browser.close()
     return shots
