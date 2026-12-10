@@ -59,7 +59,17 @@ different action domains. Compare output changes within each checkpoint.
 OpenVLA and π₀ are unavailable in the lesson until real GPU recordings pass
 validation. The capture entry point is [`scripts/capture_compare_models.py`](../scripts/capture_compare_models.py).
 Run it separately from the Streamlit deployment, with one explicit CUDA device
-having at least 18 GiB of free memory and a private cache. Model weights are
+having BF16 support, at least 18 GiB of free memory, and a private cache.
+Check both the GPU inventory and active jobs before choosing a device:
+
+```bash
+nvidia-smi --query-gpu=index,uuid,name,memory.free,utilization.gpu --format=csv
+nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory --format=csv
+```
+
+The examples use `cuda:0` in the process. Set `CUDA_VISIBLE_DEVICES` to a
+single available GPU UUID to map that device to `cuda:0`. Run the two models
+sequentially. Model weights are
 approximately 15 GB for OpenVLA and 7 GB for π₀. The app reads the selected
 model's compact result only and never installs its runtime.
 
@@ -108,12 +118,78 @@ those files under `assets/education/model_recordings/openvla` or
 observation identity, expected shapes and bounds. Keep weights, virtual
 environments, caches, and worker logs outside the deployment commit.
 
+## Run your own instruction on a lab GPU
+
+The same CLI also accepts your own English instruction as a single line. Use
+a second `--instruction` argument to compare wording on the same camera
+observation and, for π₀, the same initial noise. The CLI saves this output in
+a new directory under `outputs/local-model-inference`, checks the instruction
+fits the model context, and writes token and action results to `record.json`.
+It records the input text as supplied. OpenVLA lowercases it in its native
+prompt and π₀ appends its tokenizer newline. The course loader rejects local
+records even if they are copied to the course folder. Omit `--instruction`
+entirely when generating the fixed lesson comparison.
+
+```bash
+.venv-capture-openvla/bin/python -m scripts.capture_compare_models openvla \
+  --device cuda:0 --cache .cache/model-captures/openvla \
+  --instruction 'Move the black bowl onto the plate.' \
+  --output outputs/local-model-inference/openvla-bowl --allow-download
+
+.venv-capture-pi0/bin/python -m scripts.capture_compare_models pi0 \
+  --device cuda:0 --cache .cache/model-captures/pi0 \
+  --pi0-tokenizer-revision "$VLA_PI0_TOKENIZER_REVISION" \
+  --instruction 'Move the black bowl onto the plate.' \
+  --output outputs/local-model-inference/pi0-bowl --allow-download
+```
+
+Both commands invoke a model and record fresh predictions for the pinned
+LIBERO demonstration image. The in-app **Recorded inference** control opens
+saved outputs. Neither operation updates the model or applies commands in a
+simulator.
+
+## Bounded fine-tuning paths
+
+- **OpenVLA 7B LIBERO Spatial.** The
+  [official OpenVLA fine-tuning script](https://github.com/openvla/openvla/blob/main/vla-scripts/finetune.py)
+  loads the pinned checkpoint and uses PEFT LoRA. It learns to predict
+  discretized action tokens with the native language-model loss. Its default
+  dataset reader requires an RLDS dataset, and its checkpoint path can merge
+  LoRA into a new full model, which requires extra disk space. For a smoke
+  test, use a small local LIBERO Spatial training subset with action labels
+  in the checkpoint convention, batch size 1 and only two optimizer steps.
+  Keep the original Spatial action decoding statistics on both sides of the
+  held-out comparison. Inspect the script's stop and save logic before
+  launching the bounded run.
+- **π₀ LIBERO fine-tuned v044.** The
+  [LeRobot 0.6.1 π₀ training path](https://huggingface.co/docs/lerobot/v0.6.1/pi0#training)
+  supports loading a local checkpoint and freezing the VLM with
+  `train_expert_only`. The installed policy also defines LoRA targets for
+  action-expert attention and state and action projections. Use a compatible
+  local LeRobot LIBERO subset with two cameras, 8D state, and complete 50-step
+  7D action targets from the same episode. Preserve the pinned preprocessor
+  and postprocessor statistics. The native training objective learns the
+  velocity target from a fixed labeled action chunk and sampled noise and
+  time. It does not train on the ten intermediate solver outputs.
+
+For either path, reserve a distinct episode before training and record its
+hash. Confirm the pinned tensors loaded, record finite loss and gradients and
+a measured update of trainable parameters, then reload the update. Compare
+the actual before/after predictions with the same held-out pixels, instruction,
+processors, and generation settings. For π₀ also reuse the exact initial noise.
+Record outputs even if the decoded commands are unchanged. A change in
+prediction alone does not establish improved task performance. Both training
+paths are source-checked and await a GPU run and a separate training subset.
+
 ## Local verification
 
 Run `python -m pytest -q` and `python -m streamlit run app.py` in the web
 environment. Verify the Overview scene, Beginner route, model selector,
-measured controls, and interpretation download. Use a GPU host to generate
-and exercise both offline model recordings. The CPU development run verified
+measured controls, and interpretation download. After adding both real
+recordings, run `python -m pytest -q tests/test_model_activities.py` from a
+clean checkout. Then open **Intermediate → Compare VLA models → Reveal
+recorded outputs** locally and check all seven token positions for OpenVLA
+and independent flow and action selectors for π₀. The CPU development run verified
 actual SmolVLA inference, a two-step SO100 training job, and a fresh
 checkpoint reload. The two offline capture commands stopped at the CUDA
 device check in that environment, so they have no recorded predictions yet.

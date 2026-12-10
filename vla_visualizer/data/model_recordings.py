@@ -13,9 +13,14 @@ MODELS = {"OpenVLA": ("openvla", OPENVLA), "π₀": ("pi0", PI0)}
 ACTION_LABELS = ("Translation X", "Translation Y", "Translation Z", "Rotation X",
                  "Rotation Y", "Rotation Z", "Gripper")
 DEMONSTRATION = ROOT / "assets/training/libero_projection"
+COURSE_RECORDINGS = ROOT / "assets/education/model_recordings"
+COURSE_INSTRUCTIONS = (
+    "pick up the black bowl between the plate and the ramekin and place it on the plate",
+    "move the black bowl between the plate and the ramekin onto the plate",
+)
 INPUT_IDENTITY = ("lerobot/libero", "a1aaacb7f6cd6ee5fb43120f673cebb0cfea7dd4", 1401, 0)
 INPUT_SHA256 = "ac2737e6abf252814db53643bdc17e82fa9d0d7ced17b011610dbbfd9f1686a9"
-VARIATION = "move the black bowl between the plate and the ramekin onto the plate"
+VARIATION = COURSE_INSTRUCTIONS[1]
 
 
 def _array(value, shape):
@@ -33,11 +38,16 @@ def _token_ids(value):
 
 
 def load_model_recording(model, directory=None):
-    slug, identity = MODELS[model]
-    folder = (Path(directory) if directory is not None else ROOT / "assets/education/model_recordings" / slug).resolve()
-    path = folder / "record.json"
-    if not path.is_file():
+    slug, _ = MODELS[model]
+    folder = (Path(directory) if directory is not None else COURSE_RECORDINGS / slug).resolve()
+    if not (folder / "record.json").is_file():
         return None
+    return folder, validate_recording(model, folder, purpose="course")
+
+
+def validate_recording(model, folder, *, purpose):
+    slug, identity = MODELS[model]
+    path = folder / "record.json"
     if path.stat().st_size > 2 * 1024**2:
         raise ValueError("The recorded inference exceeds the 2 MiB lesson limit.")
     record = json.loads(path.read_text())
@@ -45,6 +55,9 @@ def load_model_recording(model, directory=None):
         raise ValueError("The recorded checkpoint does not match the selected model.")
     if record.get("model") != slug or type(record.get("seed")) is not int:
         raise ValueError("The recorded model or seed is invalid.")
+    # Older schema-1 course recordings did not include a purpose marker.
+    if record.get("purpose", "course") != purpose:
+        raise ValueError("This recording is for a different use.")
     source = record["input_source"]
     if (
         tuple(source.get(key) for key in ("dataset", "dataset_revision", "episode_index", "frame_index"))
@@ -63,11 +76,14 @@ def load_model_recording(model, directory=None):
         ):
             raise ValueError("A recorded camera image is invalid.")
     cases = record["cases"]
-    if (
-        len(cases) != 2 or not all(isinstance(case["instruction"], str) and case["instruction"] for case in cases)
-        or cases[0]["instruction"] == cases[1]["instruction"]
-    ):
-        raise ValueError("A lesson requires two different recorded instructions.")
+    instructions = tuple(case["instruction"] for case in cases)
+    if purpose == "course":
+        if instructions != COURSE_INSTRUCTIONS or record["seed"] != 0:
+            raise ValueError("Course recordings require the fixed instruction pair and seed 0.")
+    elif len(instructions) not in (1, 2) or not all(
+        isinstance(instruction, str) and instruction for instruction in instructions
+    ) or len(set(instructions)) != len(instructions):
+        raise ValueError("Record one or two distinct local instructions.")
     for case in cases:
         if slug == "openvla":
             if (
@@ -91,4 +107,4 @@ def load_model_recording(model, directory=None):
                 or steps[0]["sample"] != [row[:7] for row in record["initial_noise"]]
             ):
                 raise ValueError("The π₀ recording has an incomplete native flow trace.")
-    return folder, record
+    return record

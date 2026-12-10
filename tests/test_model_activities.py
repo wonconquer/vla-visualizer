@@ -1,5 +1,6 @@
 """Exercise the course model selection against the actual bundled lesson recordings."""
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from vla_visualizer.config import ROOT
@@ -74,3 +75,28 @@ def test_replanning_activity_reports_worker_blocker_without_launching(monkeypatc
         assert button.disabled
     assert any("MuJoCo is unavailable" in entry.value for entry in app.warning)
     assert "simulation_pending" not in app.session_state
+
+
+@pytest.mark.parametrize("model", ["OpenVLA", "π₀"])
+def test_reveal_actual_bundled_model_recording(model, monkeypatch):
+    if compare_models.load_model_recording(model) is None:
+        pytest.skip(f"No GPU recording is bundled for {model}")
+
+    def reject_job(*args, **kwargs):
+        raise AssertionError("Recorded output replay must not submit a model job")
+
+    monkeypatch.setattr(JobManager, "submit", reject_job)
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=60).run()
+    app.radio(key="_learning_page").set_value("Intermediate").run()
+    app.radio(key="intermediate_activity").set_value("Compare VLA models").run()
+    app.selectbox(key="compare_models").select(model).run()
+    app.toggle(key="compare_models_record_" + model).set_value(True).run()
+    assert not app.exception and any("Recorded inference" in caption.value for caption in app.caption)
+    if model == "OpenVLA":
+        app.select_slider(key="compare_models_token").set_value(7).run()
+        assert list(app.table[0].value.columns) == ["Instruction", "Token ID", "Decoded control"]
+    else:
+        app.slider(key="compare_models_flow").set_value(9).run()
+        app.slider(key="compare_models_future").set_value(49).run()
+        assert list(app.table[0].value.columns) == ["Instruction", "Internal sample", "Velocity estimate", "Final control"]
+    assert not app.exception

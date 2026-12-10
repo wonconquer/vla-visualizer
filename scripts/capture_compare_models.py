@@ -1,15 +1,29 @@
-"""Capture two native VLA predictions in an isolated GPU environment."""
+"""Run native OpenVLA or π₀ inference in an isolated GPU environment."""
 
 import argparse
-import json
+from hashlib import sha256
 from importlib.metadata import version
+import json
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
+from time import perf_counter
 from unittest.mock import patch
 
 from vla_visualizer.data.model_recordings import (
-    DEMONSTRATION, INPUT_SHA256, MODELS, OPENVLA, OPENVLA_CODE, VARIATION, load_model_recording,
+    COURSE_INSTRUCTIONS, COURSE_RECORDINGS, DEMONSTRATION, INPUT_SHA256, MODELS, OPENVLA, OPENVLA_CODE,
+    validate_recording,
 )
+from vla_visualizer.config import ROOT
+
+
+LOCAL_RESULTS = ROOT / "outputs/local-model-inference"
+
+
+def instruction_text(value):
+    if not value.strip() or len(value) > 512 or not value.isprintable():
+        raise argparse.ArgumentTypeError("Provide a non-empty, single-line instruction of up to 512 printable characters.")
+    return value
 
 
 def openvla_inputs(checkpoint, cache, device, sample, instructions, output):
@@ -17,15 +31,32 @@ def openvla_inputs(checkpoint, cache, device, sample, instructions, output):
     from PIL import Image
     import tensorflow as tf
     import torch
-    from transformers import AutoModelForVision2Seq, AutoProcessor
+    from transformers import AutoModelForVision2Seq, AutoTokenizer
+    from transformers.dynamic_module_utils import get_class_from_dynamic_module
 
     tf.config.set_visible_devices([], "GPU")
-    loader = dict(revision=OPENVLA[1], code_revision=OPENVLA_CODE, cache_dir=cache,
-                  local_files_only=True, trust_remote_code=True)
-    processor = AutoProcessor.from_pretrained(OPENVLA[0], **loader)
-    model = AutoModelForVision2Seq.from_pretrained(
-        OPENVLA[0], **loader, torch_dtype=torch.bfloat16, low_cpu_mem_usage=True,
-    ).to(device).eval()
+    loader = dict(cache_dir=cache, local_files_only=True)
+    # Transformers 4.40.1's AutoProcessor consumes code_revision before
+    # resolving its nested image processor. Pin both classes explicitly.
+    reference = "openvla/openvla-7b--processing_prismatic."
+    processor_class = get_class_from_dynamic_module(
+        reference + "PrismaticProcessor", OPENVLA[0], code_revision=OPENVLA_CODE, **loader,
+    )
+    image_processor_class = get_class_from_dynamic_module(
+        reference + "PrismaticImageProcessor", OPENVLA[0], code_revision=OPENVLA_CODE, **loader,
+    )
+    processor = processor_class(
+        image_processor_class.from_pretrained(checkpoint, **loader),
+        AutoTokenizer.from_pretrained(checkpoint, **loader),
+    )
+    model, loading = AutoModelForVision2Seq.from_pretrained(
+        OPENVLA[0], **loader, revision=OPENVLA[1], code_revision=OPENVLA_CODE,
+        trust_remote_code=True, torch_dtype=torch.bfloat16, low_cpu_mem_usage=True, use_safetensors=True,
+        output_loading_info=True,
+    )
+    if loading["missing_keys"] or loading["mismatched_keys"] or loading["error_msgs"]:
+        raise ValueError("OpenVLA checkpoint loading did not restore all required tensors.")
+    model = model.requires_grad_(False).to(device).eval()
     # Dataset RGB is already in training orientation. Match the official JPEG,
     # Lanczos resize and center-crop convention from the LIBERO evaluator.
     frame = tf.io.decode_jpeg(tf.image.encode_jpeg(sample["camera1"]), channels=3)
@@ -45,7 +76,11 @@ def openvla_inputs(checkpoint, cache, device, sample, instructions, output):
     cases = []
     for instruction in instructions:
         prompt = f"In: What action should the robot take to {instruction.lower()}?\nOut:"
-        tensors = processor(prompt, image).to(device, dtype=torch.bfloat16)
+        tensors = processor(prompt, image, truncation=False).to(device, dtype=torch.bfloat16)
+        max_positions = model.config.text_config.max_position_embeddings
+        patch_count = model.vision_backbone.featurizer.patch_embed.num_patches
+        if tensors["input_ids"].shape[-1] + patch_count + 8 > max_positions:
+            raise ValueError("The instruction does not fit the OpenVLA model context.")
         native_generate = model.generate
         trace = {}
 
@@ -120,6 +155,7 @@ def pi0_inputs(checkpoint, tokenizer_path, device, sample, instructions, output,
         batched[feature] = torch.from_numpy(sample[source]).permute(2, 0, 1).unsqueeze(0).float().div(255)
     noise = torch.randn((1, 50, 32), generator=torch.Generator().manual_seed(seed)).to(device)
     native_denoise = model.model.denoise_step
+    tokenizer = next(step for step in pre.steps if hasattr(step, "input_tokenizer"))
     cases = []
     for instruction in instructions:
         flow = []
@@ -131,51 +167,78 @@ def pi0_inputs(checkpoint, tokenizer_path, device, sample, instructions, output,
                          "velocity": result[0, :, :7].cpu().tolist()})
             return result
 
+        expected = tokenizer.input_tokenizer(instruction + "\n", truncation=False)["input_ids"]
+        if len(expected) > tokenizer.max_length:
+            raise ValueError(f"The instruction exceeds the π₀ tokenizer limit of {tokenizer.max_length} tokens.")
         prepared = pre({**batched, "task": [instruction]})
+        mask = prepared["observation.language.attention_mask"][0].bool()
+        actual = prepared["observation.language.tokens"][0][mask].tolist()
+        if actual != expected:
+            raise ValueError("The π₀ processor did not preserve the instruction token IDs.")
         with torch.inference_mode(), patch.object(model.model, "denoise_step", capture):
             chunk = model.predict_action_chunk(prepared, noise=noise.clone())
             actions = post(chunk)[0].detach().cpu().tolist()
-        mask = prepared["observation.language.attention_mask"][0].bool()
         cases.append({"instruction": instruction, "flow": flow, "actions": actions,
-                      "instruction_token_ids": prepared["observation.language.tokens"][0][mask].tolist()})
+                      "instruction_token_ids": actual})
     return {"images": {"agentview": "agentview.png", "wrist": "wrist.png"},
             "state": sample["state"].tolist()}, cases, {"initial_noise": noise[0].cpu().tolist()}
 
 
-def main():
-    import hashlib
-
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", choices=("openvla", "pi0"))
     parser.add_argument("--cache", required=True, type=Path, help="Private Hugging Face cache")
     parser.add_argument("--device", required=True, help="One CUDA device, for example cuda:0")
-    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path, help="New result directory")
+    parser.add_argument("--instruction", action="append", type=instruction_text,
+                        help="Local experiment only. Repeat once for a matched comparison.")
     parser.add_argument("--allow-download", action="store_true")
     parser.add_argument("--pi0-tokenizer-revision",
                         help="Full immutable revision of google/paligemma-3b-pt-224")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    args.output = args.output.resolve()
+    args.cache = args.cache.resolve()
+    if args.output.exists():
+        parser.error("Choose a new output directory.")
+    if args.cache.is_relative_to(ROOT / "assets"):
+        parser.error("Place the private model cache outside the deployable assets directory.")
+    if args.instruction:
+        if len(args.instruction) > 2 or len(set(args.instruction)) != len(args.instruction):
+            parser.error("Provide one or two distinct local instructions.")
+        if not args.output.is_relative_to(LOCAL_RESULTS) or args.output == LOCAL_RESULTS:
+            parser.error("For custom instructions, choose a new directory under outputs/local-model-inference.")
+    elif args.output.is_relative_to(ROOT / "assets") and args.output != COURSE_RECORDINGS / args.model:
+        parser.error("Use the matching course directory or an output directory outside assets.")
+    if args.pi0_tokenizer_revision and not re.fullmatch(r"[0-9a-f]{40}", args.pi0_tokenizer_revision):
+        parser.error("Provide a full, 40-character PaliGemma tokenizer commit.")
+    if not re.fullmatch(r"cuda:[0-9]+", args.device):
+        parser.error("Select one explicit CUDA device, for example cuda:0.")
+    return parser, args
+
+
+def main():
+    parser, args = parse_args()
     import torch
 
     device = torch.device(args.device)
-    if device.type != "cuda" or device.index is None or not torch.cuda.is_available():
-        parser.exit(2, "Capture requires one accessible CUDA device, selected explicitly.\n")
-    if device.index >= torch.cuda.device_count():
-        parser.exit(2, "The selected CUDA device is unavailable.\n")
-    free, _ = torch.cuda.mem_get_info(device)
+    if not torch.cuda.is_available() or device.index >= torch.cuda.device_count():
+        parser.exit(2, f"{args.model} CUDA preflight: {args.device} is unavailable. No model was loaded.\n")
+    with torch.cuda.device(device):
+        free, _ = torch.cuda.mem_get_info(device)
+        if not torch.cuda.is_bf16_supported():
+            parser.exit(2, f"{args.model} CUDA preflight: {args.device} does not support BF16.\n")
     if free < 18 * 1024**3:
-        parser.exit(2, "Capture requires at least 18 GiB free on the selected GPU.\n")
-    if args.output.exists():
-        parser.error("Choose a new output directory.")
-    if args.model == "pi0":
-        import re
-
-        if not re.fullmatch(r"[0-9a-f]{40}", args.pi0_tokenizer_revision or ""):
-            parser.error("For π₀, set --pi0-tokenizer-revision to the approved PaliGemma snapshot commit.")
+        parser.exit(2, f"{args.model} CUDA preflight: {free / 1024**3:.2f} GiB free. At least 18 GiB is required.\n")
+    if args.model == "pi0" and not args.pi0_tokenizer_revision:
+        parser.error("For π₀, set --pi0-tokenizer-revision to the approved PaliGemma snapshot commit.")
     from huggingface_hub import snapshot_download
     import numpy as np
 
     seed = 0
-    torch.manual_seed(seed)
+    purpose = "local" if args.instruction else "course"
+    instructions = args.instruction or COURSE_INSTRUCTIONS
+    started = perf_counter()
+    torch.cuda.reset_peak_memory_stats(device)
     name, (_, (repo, revision)) = next((name, entry) for name, entry in MODELS.items() if entry[0] == args.model)
     options = dict(cache_dir=args.cache, local_files_only=not args.allow_download, max_workers=2)
     path = Path(snapshot_download(repo, revision=revision, **options, allow_patterns=[
@@ -191,9 +254,8 @@ def main():
                          allow_patterns=["tokenizer*", "special_tokens_map.json", "config.json"]))
     demo = json.loads((DEMONSTRATION / "demo.json").read_text())
     sample_file = DEMONSTRATION / "demo.npz"
-    if hashlib.sha256(sample_file.read_bytes()).hexdigest() != INPUT_SHA256:
+    if sha256(sample_file.read_bytes()).hexdigest() != INPUT_SHA256:
         raise ValueError("The course demonstration checksum differs.")
-    instructions = [demo["instruction"], VARIATION]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=args.output.parent) as temporary:
         target = Path(temporary) / "recording"
@@ -204,8 +266,11 @@ def main():
             else:
                 inputs, cases, extra = pi0_inputs(path, tokenizer, str(device), sample, instructions, target, seed)
         record = {
-            "schema_version": 1, "model": args.model, "checkpoint": repo, "revision": revision,
-            "seed": seed, "input_source": demo, "inputs": inputs, "cases": cases,
+            "schema_version": 1, "purpose": purpose, "model": args.model, "checkpoint": repo,
+            "revision": revision, "seed": seed, "input_source": demo, "inputs": inputs, "cases": cases,
+            "execution": {"type": "new_inference", "device_name": torch.cuda.get_device_name(device),
+                          "peak_cuda_allocated_bytes": torch.cuda.max_memory_allocated(device),
+                          "wall_seconds_including_snapshot": perf_counter() - started},
             "runtime": {package: version(package) for package in
                         ("torch", "transformers", "lerobot" if tokenizer else "tensorflow-cpu")},
             "policy_dependencies": (
@@ -215,7 +280,7 @@ def main():
             **extra,
         }
         (target / "record.json").write_text(json.dumps(record, allow_nan=False, indent=2) + "\n")
-        load_model_recording(name, target)
+        validate_recording(name, target, purpose=purpose)
         target.rename(args.output)
     print(args.output)
 
