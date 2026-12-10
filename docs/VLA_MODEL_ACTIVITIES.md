@@ -56,8 +56,8 @@ different action domains. Compare output changes within each checkpoint.
 
 ## Generate offline recordings
 
-OpenVLA and π₀ are unavailable in the lesson until real GPU recordings pass
-validation. The capture entry point is [`scripts/capture_compare_models.py`](../scripts/capture_compare_models.py).
+The lesson includes verified OpenVLA and π₀ recordings captured on an RTX A6000.
+To regenerate them, use [`scripts/capture_compare_models.py`](../scripts/capture_compare_models.py).
 Run it separately from the Streamlit deployment, with one explicit CUDA device
 having BF16 support, at least 18 GiB of free memory, and a private cache.
 Check both the GPU inventory and active jobs before choosing a device:
@@ -72,6 +72,38 @@ single available GPU UUID to map that device to `cuda:0`. Run the two models
 sequentially. Model weights are
 approximately 15 GB for OpenVLA and 7 GB for π₀. The app reads the selected
 model's compact result only and never installs its runtime.
+
+### Run both course captures on the lab host
+
+From the project root, pass an idle GPU UUID from `nvidia-smi` to:
+
+```bash
+bash scripts/record_course_models.sh GPU-UUID
+```
+
+Replace `GPU-UUID` with the full UUID. This installs the private environments
+and runs OpenVLA, then π₀, with the fixed instructions. It checks GPU use again
+before each model starts. To run just one capture, append `openvla` or `pi0`.
+For π₀, accept the
+[PaliGemma terms](https://huggingface.co/google/paligemma-3b-pt-224) and, after
+the π₀ environment has been installed, sign in privately in the lab terminal:
+
+```bash
+.venv-capture-pi0/bin/python -c 'from huggingface_hub import login; login(add_to_git_credential=False)'
+```
+
+If gated access stops
+the run, retry with the same command after signing in. The runner reuses an
+already validated course recording. Set `VLA_PI0_TOKENIZER_REVISION` if you
+have already selected an immutable tokenizer snapshot.
+
+New outputs go directly to `assets/education/model_recordings/openvla` and
+`assets/education/model_recordings/pi0` after the native capture passes
+validation. The runner leaves model weights in `.cache/model-captures` and
+pip dependencies in the ignored virtual environments. Git staging and push
+are separate steps.
+
+### Run each capture manually
 
 For OpenVLA, start with Python 3.10 and the
 [upstream runtime versions](https://github.com/openvla/openvla/blob/main/pyproject.toml).
@@ -191,8 +223,9 @@ clean checkout. Then open **Intermediate → Compare VLA models → Reveal
 recorded outputs** locally and check all seven token positions for OpenVLA
 and independent flow and action selectors for π₀. The CPU development run verified
 actual SmolVLA inference, a two-step SO100 training job, and a fresh
-checkpoint reload. The two offline capture commands stopped at the CUDA
-device check in that environment, so they have no recorded predictions yet.
+checkpoint reload. The GPU captures ran separately in the lab terminal. OpenVLA
+recorded seven generated tokens and seven decoded controls per instruction. π₀
+recorded ten native flow iterations and a 50 × 7 action chunk per instruction.
 
 The clean source copy opened the lessons, the measured SmolVLA comparison,
 episode 0 frame 120, and on-demand simulation replay without a model cache.

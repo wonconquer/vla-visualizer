@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "purpose": "course",
+  "model": "openvla",
+  "checkpoint": "openvla/openvla-7b-finetuned-libero-spatial",
+  "revision": "962318cec55ac10993ff0f5f43eda9a270b4c873",
+  "seed": 0,
+  "input_source": {
+    "dataset": "lerobot/libero",
+    "dataset_revision": "a1aaacb7f6cd6ee5fb43120f673cebb0cfea7dd4",
+    "split": "train",
+    "dataset_fps": 10.0,
+    "dataset_task_index": 34,
+    "suite": "libero_spatial",
+    "suite_task_id": 0,
+    "episode_index": 1401,
+    "frame_index": 0,
+    "global_index": 237743,
+    "episode_timestamp_seconds": 0.0,
+    "action_frame_indices": [
+      0,
+      49
+    ],
+    "instruction": "pick up the black bowl between the plate and the ramekin and place it on the plate",
+    "sources_sha256": {
+      "data/chunk-000/file-330.parquet": "278b33d45d972724f28584322362290407d7d06debf76079996adfa214f91142",
+      "meta/episodes/chunk-000/file-000.parquet": "324db6d3f8efbfb340177507c11bfa2e78b1753c46802b3700fa8c8b4be461db",
+      "meta/tasks.parquet": "80bbbcdf623b7447c0f187af8ea70aa3a5c0018aaf56adba1731aeddcf18f5ff",
+      "meta/info.json": "630630a1a4f07fc9fc1f1b2b7987ed3bd034bd8cffaaf8a0e6939ae9c468445d",
+      "videos/observation.images.image/chunk-000/file-030.mp4": "6f18c70cbab95c433c6ca7b3a7008213456a414e165429248d929f8e21ae036f",
+      "videos/observation.images.image2/chunk-000/file-030.mp4": "2d65a2f053681cfea03dee7b9fa8525aa9080d50e15d9dbdb7ad35aeadd5a616"
+    },
+    "cameras": {
+      "camera1": {
+        "source": "videos/observation.images.image/chunk-000/file-030.mp4",
+        "stream": "observation.images.image",
+        "video_timestamp_seconds": 271.3,
+        "decoded_rgb_sha256": "7861644e0a5e523082d092416d1a60cab57f727bd445ea91a772f5a2b4762566"
+      },
+      "camera2": {
+        "source": "videos/observation.images.image2/chunk-000/file-030.mp4",
+        "stream": "observation.images.image2",
+        "video_timestamp_seconds": 271.3,
+        "decoded_rgb_sha256": "8c0980fd9e3042949e03bc532f8f7757d2d4dbf2d021c7b95d78560ee7126017"
+      }
+    },
+    "decoded_data_sha256": "ac2737e6abf252814db53643bdc17e82fa9d0d7ced17b011610dbbfd9f1686a9",
+    "state_name": "observation.state",
+    "action_name": "action",
+    "normalization": "Source-observed raw float32 state and demonstrator actions. Apply policy_preprocessor checkpoint statistics once; decoded dataset camera frames are already in training orientation. No environment reset or extra camera flip.",
+    "dataset_actions_shape": [
+      50,
+      7
+    ]
+  },
+  "inputs": {
+    "images": {
+      "agentview": "agentview.png"
+    }
+  },
+  "cases": [
+    {
+      "instruction": "pick up the black bowl between the plate and the ramekin and place it on the plate",
+      "prompt": "In: What action should the robot take to pick up the black bowl between the plate and the ramekin and place it on the plate?\nOut:",
+      "actions": [
+        0.19501181849661997,
+        0.2518487502546871,
+        0.1952836113817551,
+        4.831982009551039e-05,
+        0.06622688752763412,
+        0.00012604848426930881,
+        0.996078431372549
+      ],
+      "prompt_ids": [
+        1,
+        512,
+        29901,
+        1724,
+        3158,
+        881,
+        278,
+        19964,
+        2125,
+        304,
+        5839,
+        701,
+        278,
+        4628,
+        12580,
+        29880,
+        1546,
+        278,
+        15284,
+        322,
+        278,
+        364,
+        420,
+        9089,
+        322,
+        2058,
+        372,
+        373,
+        278,
+        15284,
+        29973,
+        13,
+        3744,
+        29901,
+        29871
+      ],
+      "generated_tokens": [
+        31857,
+        31848,
+        31845,
+        31870,
+        31818,
+        31857,
+        31744
+      ]
+    },
+    {
+      "instruction": "move the black bowl between the plate and the ramekin onto the plate",
+      "prompt": "In: What action should the robot take to move the black bowl between the plate and the ramekin onto the plate?\nOut:",
+      "actions": [
+        0.8352016283262008,
+        0.4689075771500084,
+        0.21727940966101267,
+        4.831982009551039e-05,
+        0.033134451625393885,
+        0.00012604848426930881,
+        0.996078431372549
+      ],
+      "prompt_ids": [
+        1,
+        512,
+        29901,
+        1724,
+        3158,
+        881,
+        278,
+        19964,
+        2125,
+        304,
+        4337,
+        278,
+        4628,
+        12580,
+        29880,
+        1546,
+        278,
+        15284,
+        322,
+        278,
+        364,
+        420,
+        9089,
+        11480,
+        278,
+        15284,
+        29973,
+        13,
+        3744,
+        29901,
+        29871
+      ],
+      "generated_tokens": [
+        31760,
+        31812,
+        31842,
+        31870,
+        31840,
+        31857,
+        31744
+      ]
+    }
+  ],
+  "execution": {
+    "type": "new_inference",
+    "device_name": "NVIDIA RTX A6000",
+    "peak_cuda_allocated_bytes": 15484920832,
+    "wall_seconds_including_snapshot": 142.4149134529871
+  },
+  "runtime": {
+    "torch": "2.2.0",
+    "transformers": "4.40.1",
+    "tensorflow-cpu": "2.15.0"
+  },
+  "policy_dependencies": {
+    "remote_code": "openvla/openvla-7b",
+    "revision": "47a0ec7fc4ec123775a391911046cf33cf9ed83f"
+  }
+}

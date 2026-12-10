@@ -198,8 +198,6 @@ def parse_args(argv=None):
     args = parser.parse_args(argv)
     args.output = args.output.resolve()
     args.cache = args.cache.resolve()
-    if args.output.exists():
-        parser.error("Choose a new output directory.")
     if args.cache.is_relative_to(ROOT / "assets"):
         parser.error("Place the private model cache outside the deployable assets directory.")
     if args.instruction:
@@ -209,6 +207,8 @@ def parse_args(argv=None):
             parser.error("For custom instructions, choose a new directory under outputs/local-model-inference.")
     elif args.output.is_relative_to(ROOT / "assets") and args.output != COURSE_RECORDINGS / args.model:
         parser.error("Use the matching course directory or an output directory outside assets.")
+    if args.output.exists():
+        parser.error("Choose a new output directory.")
     if args.pi0_tokenizer_revision and not re.fullmatch(r"[0-9a-f]{40}", args.pi0_tokenizer_revision):
         parser.error("Provide a full, 40-character PaliGemma tokenizer commit.")
     if not re.fullmatch(r"cuda:[0-9]+", args.device):
@@ -232,6 +232,7 @@ def main():
     if args.model == "pi0" and not args.pi0_tokenizer_revision:
         parser.error("For π₀, set --pi0-tokenizer-revision to the approved PaliGemma snapshot commit.")
     from huggingface_hub import snapshot_download
+    from huggingface_hub.errors import GatedRepoError
     import numpy as np
 
     seed = 0
@@ -241,17 +242,28 @@ def main():
     torch.cuda.reset_peak_memory_stats(device)
     name, (_, (repo, revision)) = next((name, entry) for name, entry in MODELS.items() if entry[0] == args.model)
     options = dict(cache_dir=args.cache, local_files_only=not args.allow_download, max_workers=2)
-    path = Path(snapshot_download(repo, revision=revision, **options, allow_patterns=[
-        "*.json", "*.safetensors", "*.model", "*.py",
-    ]))
     tokenizer = None
     if args.model == "openvla":
         snapshot_download("openvla/openvla-7b", revision=OPENVLA_CODE,
                           allow_patterns=["*.py"], **options)
     else:
-        tokenizer = Path(snapshot_download("google/paligemma-3b-pt-224",
-                         revision=args.pi0_tokenizer_revision, **options,
-                         allow_patterns=["tokenizer*", "special_tokens_map.json", "config.json"]))
+        # Verify gated tokenizer access before downloading the large policy.
+        try:
+            tokenizer = Path(snapshot_download(
+                "google/paligemma-3b-pt-224", revision=args.pi0_tokenizer_revision, **options,
+                allow_patterns=["tokenizer*", "special_tokens_map.json", "config.json"],
+            ))
+        except GatedRepoError as exc:
+            response = exc.response
+            status = response.status_code if response is not None else "denied"
+            parser.exit(
+                2, f"π₀ tokenizer access was denied (HTTP {status}). Request access at "
+                "https://huggingface.co/google/paligemma-3b-pt-224, sign in with the approved account, "
+                "and retry the π₀ capture.\n",
+            )
+    path = Path(snapshot_download(repo, revision=revision, **options, allow_patterns=[
+        "*.json", "*.safetensors", "*.model", "*.py",
+    ]))
     demo = json.loads((DEMONSTRATION / "demo.json").read_text())
     sample_file = DEMONSTRATION / "demo.npz"
     if sha256(sample_file.read_bytes()).hexdigest() != INPUT_SHA256:
