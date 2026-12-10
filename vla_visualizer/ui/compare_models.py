@@ -57,6 +57,7 @@ def open_comparison(model):
 def overview_rollout():
     folder = ROOT / "assets/education/libero_reference"
     record = read_json(folder / "record.json")
+    st.markdown(f"**Simulated Franka Panda · LIBERO Spatial task {record['task_id']} · Bowl onto the plate**")
     st.write("**Instruction** · " + record["instruction"].capitalize() + ".")
     before, after = st.columns(2)
     before.image(str(folder / record["frames"][0]["file"]), caption="Before policy actions")

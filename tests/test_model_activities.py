@@ -6,7 +6,77 @@ from streamlit.testing.v1 import AppTest
 from vla_visualizer.config import ROOT
 from vla_visualizer.data.model_recordings import MODELS
 from vla_visualizer.execution.jobs import JobManager
-from vla_visualizer.ui import compare_models
+from vla_visualizer.ui import compare_models, learning, workflow
+
+
+def test_overview_switches_between_two_independent_examples(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Overview must not load a model capture or submit a job")
+
+    monkeypatch.setattr(JobManager, "submit", forbidden)
+    monkeypatch.setattr(learning, "_lesson_capture", forbidden)
+    monkeypatch.setattr(workflow, "recorded_loop", forbidden)
+    opened_cameras = []
+    original_open = open
+
+    def track_image_file(file, *args, **kwargs):
+        if isinstance(file, str) and file.endswith(("so100_top.png", "so100_wrist.png")):
+            opened_cameras.append(file)
+        return original_open(file, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", track_image_file)
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=60).run()
+    assert not app.exception
+    example = "overview_example"
+    assert app.radio(key=example).value == "What does the robot see?"
+    assert app.radio(key="overview_camera").value == "Top"
+    assert opened_cameras[-1] == str(ROOT / "assets/sample_inputs/so100_top.png")
+    top = app.get("imgs")[0].proto.imgs[0]
+    assert "overhead" in top.caption
+    assert any("Pick up the cube and place it in the box." in e.value for e in app.markdown)
+    assert any("received both views" in e.value for e in app.caption)
+
+    app.radio(key="overview_camera").set_value("Wrist").run()
+    assert opened_cameras[-1] == str(ROOT / "assets/sample_inputs/so100_wrist.png")
+    wrist = app.get("imgs")[0].proto.imgs[0]
+    assert "gripper" in wrist.caption and wrist.url != top.url
+
+    app.radio(key=example).set_value("What happened after the instruction?").run()
+    assert not any(widget.key == "overview_camera" for widget in app.radio)
+    assert [image.proto.imgs[0].caption for image in app.get("imgs")] == [
+        "Before policy actions", "After 79 policy-controlled steps",
+    ]
+    assert any("Simulated Franka Panda" in e.value and "LIBERO Spatial task 0" in e.value for e in app.markdown)
+    assert any("black bowl" in e.value for e in app.markdown)
+    assert not any("Pick up the cube" in e.value for e in app.markdown)
+    assert any("c9deec2b2edd" in e.value and "task success" in e.value for e in app.caption)
+    assert any("First predicted command applied" in e.value for e in app.markdown)
+
+    app.radio(key=example).set_value("What does the robot see?").run()
+    assert not app.exception
+    assert any("SO100 robot arm" in e.value for e in app.markdown)
+    assert not any("c9deec2b2edd" in e.value for e in app.caption)
+
+
+@pytest.mark.parametrize(("model", "label"), [
+    ("SmolVLA", "Explore recorded SO100 predictions"),
+    ("OpenVLA", "Explore recorded action tokens"),
+    ("π₀", "Explore recorded action generation"),
+])
+def test_overview_links_to_selected_recorded_model(model, label, monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Model navigation must not submit a job")
+
+    monkeypatch.setattr(JobManager, "submit", forbidden)
+    app = AppTest.from_file(ROOT / "app.py", default_timeout=60).run()
+    app.selectbox(key="study_architecture").select(model).run()
+    action = app.button(key="overview_open_model")
+    assert action.label == label
+    action.click().run()
+    assert not app.exception
+    assert app.radio(key="_learning_page").value == "Intermediate"
+    assert app.radio(key="intermediate_activity").value == "Compare VLA models"
+    assert app.selectbox(key="compare_models").value == model
 
 
 def test_beginner_links_to_selected_model_and_only_its_recording(monkeypatch):
@@ -24,10 +94,10 @@ def test_beginner_links_to_selected_model_and_only_its_recording(monkeypatch):
     monkeypatch.setattr(compare_models, "load_model_recording", tracked)
     app = AppTest.from_file(ROOT / "app.py", default_timeout=60).run()
     assert not app.exception
-    assert any("c9deec2b2edd" in entry.value for entry in app.caption)
-    assert any("First predicted command applied" in entry.value for entry in app.markdown)
     assert not calls
     app.button(key="continue_Beginner").click().run()
+    assert len(app.get("imgs")) >= 2
+    assert any(e.value == "Inside SmolVLA" for e in app.header)
     app.selectbox(key="lesson_object").select("Red cube").run()
     app.selectbox(key="lesson_destination").select("In the box").run()
     app.button(key="lesson_target_check").click().run()

@@ -97,6 +97,7 @@ def _lesson_capture():
 
 def introduction():
     from vla_visualizer.ui.compare_models import overview_rollout
+
     with st.container(key="overview_hero"):
         welcome, preview = st.columns([0.85, 1.65], gap="large", vertical_alignment="center")
         with welcome:
@@ -115,8 +116,16 @@ def introduction():
                 on_click=go, args=("Beginner",),
             )
         with preview, st.container(key="overview_observation"):
-            st.subheader("From the table to the plate")
-            overview_rollout()
+            example = st.radio(
+                "Recorded example",
+                ["What does the robot see?", "What happened after the instruction?"],
+                key="overview_example",
+                horizontal=True,
+            )
+            if example == "What does the robot see?":
+                overview_cameras()
+            else:
+                overview_rollout()
     st.subheader("Choose your learning level")
     routes = {
         "Beginner": ("Remember & Understand", "Identify the inputs and trace how SmolVLA uses them."),
@@ -136,6 +145,28 @@ def introduction():
     model_catalog()
 
 
+def overview_cameras():
+    folder = ROOT / "assets/sample_inputs"
+    sample = read_json(folder / "so100_observation.json")
+    frame = sample["provenance"]
+    st.markdown("**SO100 robot arm · Cube into the box**")
+    st.write("**Instruction** · " + sample["instruction"])
+    camera = st.radio("Camera view", ["Top", "Wrist"], horizontal=True, key="overview_camera")
+    descriptions = {
+        "Top": "The overhead view shows where the red cube and box are on the table.",
+        "Wrist": "The wrist view shows the gripper and its immediate surroundings.",
+    }
+    st.image(
+        str(folder / sample["images"][f"observation.images.{camera.lower()}"]),
+        caption=descriptions[camera],
+        width="stretch",
+    )
+    st.caption(
+        f"Recorded observation · Episode {frame['episode_index']}, frame {frame['frame_index']}. "
+        "SmolVLA received both views from this frame."
+    )
+
+
 def model_catalog():
     from vla_visualizer.ui.compare_models import open_comparison
 
@@ -147,25 +178,28 @@ def model_catalog():
             "A flow-matching action expert uses that context to refine a sequence of continuous "
             "joint targets. You can inspect each stage of a saved SO100 run in this lab.",
             "Images, language and state → shared context → action expert → continuous actions",
+            "Explore recorded SO100 predictions",
         ),
         "OpenVLA": (
-            "Architecture overview",
+            "Recorded inference · LIBERO Spatial",
             "The original 7B policy combines DINOv2 and SigLIP image features with a Llama 2 "
             "language backbone. It generates discrete action tokens one at a time and decodes "
             "them into robot controls.",
             "Image and language → vision features and language backbone → action tokens → controls",
+            "Explore recorded action tokens",
         ),
         "π₀": (
-            "Architecture overview",
+            "Recorded inference · LIBERO Spatial",
             "A pretrained vision-language backbone supplies context to an action expert. "
             "The expert uses flow matching to produce a continuous action chunk. The paper "
             "studies multiple robot embodiments.",
             "Images, language and state → vision-language context → action expert → continuous actions",
+            "Explore recorded action generation",
         ),
     }
     st.write(
         "SmolVLA, OpenVLA and π₀ connect perception to robot control. "
-        "Compare how each represents its output."
+        "Choose a model to compare how two instructions changed its recorded predictions."
     )
     with st.container(border=True):
         choose, detail = st.columns([1, 2], gap="large")
@@ -177,7 +211,7 @@ def model_catalog():
             st.write(models[study][1])
             st.caption(models[study][2])
             st.markdown("[Read the " + study + " paper](" + REFERENCES[study] + ")")
-            st.button("Explore " + study, key="overview_open_model", on_click=open_comparison, args=(study,))
+            st.button(models[study][3], key="overview_open_model", on_click=open_comparison, args=(study,))
 
 
 def beginner():
